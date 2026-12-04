@@ -1,0 +1,29 @@
+{
+  "name": "borderless-pay-guard",
+  "version": "1.0.0",
+  "description": "Policy-enforced cross-border stablecoin payout agent on Celo mainnet combining Altana Smart Agentic Wallets, Textile FX corridors, ERC-8004 identity, and ERC-8021 attribution tags.",
+  "type": "module",
+  "scripts": {
+    "dev": "tsx src/server.ts",
+    "build": "tsc --noEmit",
+    "wallet:init": "tsx src/cli.ts wallet:init",
+    "wallet:status": "tsx src/cli.ts wallet:status",
+    "quote": "tsx src/cli.ts quote",
+    "session:grant": "tsx src/cli.ts session:grant",
+    "payout": "tsx src/cli.ts payout",
+    "transfer": "tsx src/cli.ts transfer",
+    "demo:guard": "tsx src/cli.ts demo:guard",
+    "session:revoke": "tsx src/cli.ts session:revoke",
+    "test": "tsx --test tests/*.test.ts"
+  },
+  "dependencies": {
+    "@altananetwork/sdk": "latest",
+    "@celo/attribution-tags": "latest",
+    "viem": "^2.23.0"
+  },
+  "devDependencies": {
+    "@types/node": "^22.10.0",
+    "tsx": "^4.19.2",
+    "typescript": "^5.7.3"
+  }
+}

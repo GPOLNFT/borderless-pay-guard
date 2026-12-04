@@ -1,0 +1,421 @@
+import {
+  encodeFunctionData,
+  erc20Abi,
+  formatEther,
+  formatUnits,
+  isAddress,
+  parseUnits,
+  type Address,
+  type Hex,
+} from "viem";
+import {
+  buildRipioRampUrl,
+  CELO_CHAIN_ID,
+  CORRIDOR_KEYS,
+  DEFAULT_ATTRIBUTION_TAG,
+  resolveCorridorToken,
+  TOKENS,
+} from "./config.js";
+import {
+  createAltanaClient,
+  grantScopedSession,
+  loadActiveSession,
+  readAgentIdentityCount,
+  revokeActiveSession,
+  verifyTxAttribution,
+} from "./altana.js";
+import { appendAudit, readState } from "./store.js";
+import {
+  getCeloPublicClient,
+  getTokenDecimals,
+  previewCorridorQuote,
+  reportSwapToTextile,
+  requestFirmQuote,
+} from "./textile.js";
+import { requireAdminWallet } from "./wallet.js";
+
+export interface TokenBalanceInfo {
+  key: string;
+  symbol: string;
+  address?: Address;
+  raw: string;
+  formatted: string;
+}
+
+export async function getWalletBalances(walletAddress: Address): Promise<TokenBalanceInfo[]> {
+  const pub = getCeloPublicClient();
+  const celoRaw = await pub.getBalance({ address: walletAddress });
+  const results: TokenBalanceInfo[] = [
+    {
+      key: "CELO",
+      symbol: "CELO",
+      raw: celoRaw.toString(),
+      formatted: formatEther(celoRaw),
+    },
+  ];
+
+  const tokenEntries = Object.entries(TOKENS);
+  const reads = await Promise.all(
+    tokenEntries.map(async ([key, info]) => {
+      try {
+        const [raw, decimals] = await Promise.all([
+          pub.readContract({
+            address: info.address,
+            abi: erc20Abi,
+            functionName: "balanceOf",
+            args: [walletAddress],
+          }),
+          getTokenDecimals(info.address, info.decimals),
+        ]);
+        return {
+          key,
+          symbol: info.symbol,
+          address: info.address,
+          raw: raw.toString(),
+          formatted: formatUnits(raw, decimals),
+        };
+      } catch {
+        return {
+          key,
+          symbol: info.symbol,
+          address: info.address,
+          raw: "0",
+          formatted: "0",
+        };
+      }
+    }),
+  );
+
+  return [...results, ...reads];
+}
+
+export async function getFullStatus() {
+  const state = readState();
+  let balances: TokenBalanceInfo[] = [];
+  let erc8004Count = 0;
+
+  if (state.walletAddress) {
+    [balances, erc8004Count] = await Promise.all([
+      getWalletBalances(state.walletAddress),
+      readAgentIdentityCount(state.walletAddress),
+    ]);
+  }
+
+  return {
+    chainId: CELO_CHAIN_ID,
+    attributionTag: DEFAULT_ATTRIBUTION_TAG,
+    walletAddress: state.walletAddress ?? null,
+    agentId: state.agentId ?? null,
+    agentPageUrl: state.agentPageUrl ?? null,
+    erc8004Count,
+    activeSession: state.activeSession
+      ? {
+          publicKey: state.activeSession.publicKey,
+          spendCapUsdt: state.activeSession.spendCapUsdt,
+          period: state.activeSession.period,
+          expiresAt: state.activeSession.expiresAt,
+          allowlistedTargets: state.activeSession.allowlistedTargets,
+          grantTxHash: state.activeSession.grantTxHash,
+          createdAt: state.activeSession.createdAt,
+          revokedAt: state.activeSession.revokedAt,
+          revokeTxHash: state.activeSession.revokeTxHash,
+        }
+      : null,
+    balances,
+    corridors: CORRIDOR_KEYS.map((k) => TOKENS[k]),
+    auditLog: state.auditLog,
+  };
+}
+
+export async function executeGuardedPayout(params: {
+  corridor: string;
+  usdtAmount: string;
+  recipient: string;
+  memo?: string;
+}) {
+  if (!isAddress(params.recipient)) {
+    throw new Error(`Invalid recipient EVM address: "${params.recipient}"`);
+  }
+  const recipient = params.recipient as Address;
+  const { account } = requireAdminWallet();
+  if (recipient.toLowerCase() === account.address.toLowerCase()) {
+    throw new Error(
+      "Policy guard: recipient cannot be the team/agent wallet itself (hackathon rules require an external recipient).",
+    );
+  }
+
+  const buyToken = resolveCorridorToken(params.corridor);
+  const session = loadActiveSession();
+  const client = createAltanaClient();
+  const pub = getCeloPublicClient();
+
+  const buyDecimals = await getTokenDecimals(buyToken.address, buyToken.decimals);
+  const usdtNeeded = parseUnits(params.usdtAmount, TOKENS.USDT.decimals);
+  const [usdtBalance, buyBalanceBefore] = await Promise.all([
+    pub.readContract({
+      address: TOKENS.USDT.address,
+      abi: erc20Abi,
+      functionName: "balanceOf",
+      args: [account.address],
+    }),
+    pub.readContract({
+      address: buyToken.address,
+      abi: erc20Abi,
+      functionName: "balanceOf",
+      args: [account.address],
+    }),
+  ]);
+
+  if (usdtBalance < usdtNeeded) {
+    throw new Error(
+      `Insufficient USD₮ balance in ${account.address}. Has ${formatUnits(usdtBalance, 6)} USD₮, needs ${params.usdtAmount} USD₮.`,
+    );
+  }
+
+  // 1. Request firm quote from Textile FX RFQ v2
+  const firm = await requestFirmQuote({
+    account,
+    buyToken,
+    usdtAmountDisplay: params.usdtAmount,
+  });
+
+  // 2. Check current USD₮ allowance to Textile spender
+  const allowance = await pub.readContract({
+    address: TOKENS.USDT.address,
+    abi: erc20Abi,
+    functionName: "allowance",
+    args: [account.address, firm.quote.spender],
+  });
+
+  const swapCalls: { to: Address; data: Hex; value: bigint }[] = [];
+  if (allowance < BigInt(firm.quote.takerPays)) {
+    if (allowance > 0n) {
+      swapCalls.push({
+        to: TOKENS.USDT.address,
+        data: encodeFunctionData({
+          abi: erc20Abi,
+          functionName: "approve",
+          args: [firm.quote.spender, 0n],
+        }),
+        value: 0n,
+      });
+    }
+    if (firm.transactions.approval) {
+      swapCalls.push({
+        to: firm.transactions.approval.to,
+        data: firm.transactions.approval.data,
+        value: BigInt(firm.transactions.approval.value ?? 0),
+      });
+    }
+  }
+
+  if (Date.now() + 5_000 > Date.parse(firm.quote.expiresAt)) {
+    throw new Error("Textile quote expired before broadcast. Please retry.");
+  }
+
+  swapCalls.push({
+    to: firm.transactions.swap.to,
+    data: firm.transactions.swap.data,
+    value: BigInt(firm.transactions.swap.value ?? 0),
+  });
+
+  // 3. Execute approval + Textile FX swap inside Altana Session Key (auto-tagged ERC-8021!)
+  let swapRes;
+  try {
+    swapRes = await client.execute({
+      session,
+      calls: swapCalls,
+      chainId: CELO_CHAIN_ID,
+    });
+  } catch (err: unknown) {
+    const e = err as { message?: string; code?: string; relayMessage?: string };
+    throw new Error(
+      `${e.message ?? String(err)}${e.code ? ` [code=${e.code}]` : ""}${e.relayMessage ? ` [relay=${e.relayMessage}]` : ""}`,
+    );
+  }
+
+  if (swapRes.status !== "CONFIRMED" || !swapRes.transactionHash) {
+    throw new Error(`Swap execution did not confirm (status: ${swapRes.status})`);
+  }
+
+  // Report swap hash to Textile FX
+  const textileReport = await reportSwapToTextile({
+    rfqId: firm.rfqId,
+    claimToken: firm.claimToken,
+    txHash: swapRes.transactionHash,
+  });
+
+  // 4. Measure exact received local stablecoin delta and transfer to external recipient
+  const buyBalanceAfter = await pub.readContract({
+    address: buyToken.address,
+    abi: erc20Abi,
+    functionName: "balanceOf",
+    args: [account.address],
+  });
+
+  const delta = buyBalanceAfter - buyBalanceBefore;
+  const amountToSend = delta > 0n ? delta : BigInt(firm.quote.buyAmount);
+
+  let transferRes;
+  try {
+    transferRes = await client.execute({
+      session,
+      calls: [
+        {
+          to: buyToken.address,
+          data: encodeFunctionData({
+            abi: erc20Abi,
+            functionName: "transfer",
+            args: [recipient, amountToSend],
+          }),
+          value: 0n,
+        },
+      ],
+      chainId: CELO_CHAIN_ID,
+    });
+  } catch (err: unknown) {
+    const e = err as { message?: string; code?: string; relayMessage?: string };
+    throw new Error(
+      `Swap succeeded (${swapRes.transactionHash}), but transfer failed: ${e.message ?? String(err)}${e.code ? ` [code=${e.code}]` : ""}${e.relayMessage ? ` [relay=${e.relayMessage}]` : ""}`,
+    );
+  }
+
+  const finalTxHash = transferRes.transactionHash ?? swapRes.transactionHash;
+  const txObj = await pub.getTransaction({ hash: finalTxHash });
+  const attributionCodes = await verifyTxAttribution(txObj.input);
+  const localSentDisplay = formatUnits(amountToSend, buyDecimals);
+  const rampUrl = buildRipioRampUrl(buyToken, recipient, localSentDisplay);
+
+  appendAudit({
+    action: "payout_executed",
+    status: "success",
+    summary: `${params.memo ?? "Contractor payout"}: ${params.usdtAmount} USD₮ -> ${localSentDisplay} ${buyToken.symbol} to ${recipient.slice(0, 10)}...`,
+    txHash: finalTxHash,
+    corridor: buyToken.symbol,
+    recipient,
+    usdtSpent: params.usdtAmount,
+    localReceived: localSentDisplay,
+    attributionCodes,
+    details: {
+      swapTxHash: swapRes.transactionHash,
+      transferTxHash: transferRes.transactionHash,
+      textileStatus: textileReport.status,
+      ripioRampUrl: rampUrl,
+    },
+  });
+
+  return {
+    swapTxHash: swapRes.transactionHash,
+    txHash: finalTxHash,
+    corridor: buyToken.symbol,
+    usdtSpent: params.usdtAmount,
+    localSentDisplay,
+    recipient,
+    attributionCodes,
+    ripioRampUrl: rampUrl,
+    textileStatus: textileReport.status,
+  };
+}
+
+export async function runPolicyBreachDemo() {
+  const session = loadActiveSession();
+  const client = createAltanaClient();
+
+  // Attempt a call to an UNLISTED contract (0x000...dead) with value — must be blocked by Altana session allowlist!
+  const disallowedTarget = "0x000000000000000000000000000000000000dEaD" as Address;
+
+  try {
+    await client.execute({
+      session,
+      calls: [
+        {
+          to: disallowedTarget,
+          data: "0x",
+          value: 1n,
+        },
+      ],
+      chainId: CELO_CHAIN_ID,
+    });
+    throw new Error("Unexpectedly succeeded — session guard should have blocked this call.");
+  } catch (err) {
+    const reason = err instanceof Error ? err.message : String(err);
+    appendAudit({
+      action: "policy_breach_blocked",
+      status: "blocked",
+      summary: `Altana Session Key blocked unauthorized call to ${disallowedTarget}`,
+      details: { reason },
+    });
+    return {
+      blocked: true,
+      target: disallowedTarget,
+      message: `BLOCKED ON-CHAIN by Altana Session Policy: ${reason}`,
+    };
+  }
+}
+
+export async function transferCorridorBalance(params: {
+  corridor: string;
+  recipient: string;
+  memo?: string;
+}) {
+  if (!isAddress(params.recipient)) {
+    throw new Error(`Invalid recipient EVM address: "${params.recipient}"`);
+  }
+  const recipient = params.recipient as Address;
+  const { account } = requireAdminWallet();
+  if (recipient.toLowerCase() === account.address.toLowerCase()) {
+    throw new Error("Recipient cannot be the agent wallet itself.");
+  }
+  const token = resolveCorridorToken(params.corridor);
+  const session = loadActiveSession();
+  const client = createAltanaClient();
+  const pub = getCeloPublicClient();
+
+  const [bal, decimals] = await Promise.all([
+    pub.readContract({
+      address: token.address,
+      abi: erc20Abi,
+      functionName: "balanceOf",
+      args: [account.address],
+    }),
+    getTokenDecimals(token.address, token.decimals),
+  ]);
+  if (bal <= 0n) {
+    throw new Error(`No ${token.symbol} balance to transfer.`);
+  }
+
+  const res = await client.execute({
+    session,
+    calls: [
+      {
+        to: token.address,
+        data: encodeFunctionData({
+          abi: erc20Abi,
+          functionName: "transfer",
+          args: [recipient, bal],
+        }),
+        value: 0n,
+      },
+    ],
+    chainId: CELO_CHAIN_ID,
+  });
+  const txHash = res.transactionHash!;
+  const txObj = await pub.getTransaction({ hash: txHash });
+  const attributionCodes = await verifyTxAttribution(txObj.input);
+  const localSentDisplay = formatUnits(bal, decimals);
+
+  appendAudit({
+    action: "payout_executed",
+    status: "success",
+    summary: `${params.memo ?? "Corridor disbursement"}: ${localSentDisplay} ${token.symbol} to ${recipient.slice(0, 10)}...`,
+    txHash,
+    corridor: token.symbol,
+    recipient,
+    localReceived: localSentDisplay,
+    attributionCodes,
+  });
+
+  return { txHash, corridor: token.symbol, localSentDisplay, recipient, attributionCodes };
+}
+
+export { grantScopedSession, previewCorridorQuote, revokeActiveSession };

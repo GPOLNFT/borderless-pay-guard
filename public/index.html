@@ -1,0 +1,375 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>BorderlessPay Guard — Altana + Textile FX on Celo</title>
+  <style>
+    :root {
+      --bg: #0b120e;
+      --card: #121d16;
+      --border: #23382b;
+      --text: #eef6f0;
+      --muted: #93a89b;
+      --accent: #35d07f;
+      --gold: #fcff52;
+      --danger: #ff6464;
+      --warn: #ffb84d;
+    }
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      font-family: Inter, ui-sans-serif, system-ui, -apple-system, sans-serif;
+      background: radial-gradient(circle at top right, #16291e 0%, var(--bg) 55%);
+      color: var(--text);
+      line-height: 1.5;
+    }
+    .wrap { max-width: 1180px; margin: 0 auto; padding: 24px 18px 48px; }
+    header {
+      display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center;
+      gap: 12px; padding-bottom: 18px; border-bottom: 1px solid var(--border); margin-bottom: 20px;
+    }
+    h1 { margin: 0; font-size: 1.55rem; letter-spacing: -0.02em; }
+    .subtitle { color: var(--muted); font-size: 0.9rem; margin-top: 4px; }
+    .badges { display: flex; flex-wrap: wrap; gap: 8px; }
+    .badge {
+      font-size: 0.78rem; padding: 5px 10px; border-radius: 999px;
+      border: 1px solid var(--border); background: #16241b; color: var(--accent);
+      font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+    }
+    .badge.gold { color: var(--gold); }
+    .grid { display: grid; grid-template-columns: repeat(12, 1fr); gap: 16px; }
+    .col-12 { grid-column: span 12; }
+    .col-6 { grid-column: span 6; }
+    .col-4 { grid-column: span 4; }
+    @media (max-width: 900px) { .col-6, .col-4 { grid-column: span 12; } }
+    .card {
+      background: var(--card); border: 1px solid var(--border);
+      border-radius: 14px; padding: 18px;
+    }
+    .card h2 { margin: 0 0 12px; font-size: 1.02rem; display: flex; align-items: center; justify-content: space-between; }
+    .stat-row { display: flex; flex-wrap: wrap; gap: 10px; }
+    .stat {
+      flex: 1 1 130px; background: #0e1712; border: 1px solid var(--border);
+      border-radius: 10px; padding: 10px 12px;
+    }
+    .stat .label { font-size: 0.74rem; color: var(--muted); text-transform: uppercase; letter-spacing: 0.04em; }
+    .stat .val { font-size: 1.05rem; font-weight: 600; margin-top: 2px; font-family: ui-monospace, monospace; }
+    label { display: block; font-size: 0.82rem; color: var(--muted); margin: 10px 0 4px; }
+    input, select {
+      width: 100%; padding: 9px 11px; border-radius: 8px; border: 1px solid var(--border);
+      background: #0d1510; color: var(--text); font-size: 0.92rem;
+    }
+    .row { display: flex; gap: 10px; flex-wrap: wrap; }
+    .row > * { flex: 1 1 140px; }
+    .btns { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 14px; }
+    button {
+      cursor: pointer; border: 0; border-radius: 8px; padding: 9px 14px;
+      font-weight: 600; font-size: 0.88rem; transition: opacity 0.15s;
+    }
+    button:hover { opacity: 0.9; }
+    button:disabled { opacity: 0.45; cursor: not-allowed; }
+    .btn-primary { background: var(--accent); color: #052012; }
+    .btn-secondary { background: #1e3125; color: var(--text); border: 1px solid var(--border); }
+    .btn-warn { background: var(--warn); color: #261600; }
+    .btn-danger { background: var(--danger); color: #2a0404; }
+    .mono { font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 0.83rem; word-break: break-all; }
+    .quote-box {
+      margin-top: 12px; padding: 11px; border-radius: 8px;
+      background: #0d1510; border: 1px dashed var(--border); font-size: 0.86rem;
+    }
+    .log-list { display: flex; flex-direction: column; gap: 8px; max-height: 360px; overflow-y: auto; }
+    .log-item {
+      padding: 10px 12px; border-radius: 9px; background: #0e1712;
+      border: 1px solid var(--border); font-size: 0.85rem;
+    }
+    .log-item.blocked { border-color: rgba(255, 184, 77, 0.45); }
+    .log-item.failed { border-color: rgba(255, 100, 100, 0.45); }
+    .log-top { display: flex; justify-content: space-between; gap: 8px; font-weight: 600; }
+    a { color: var(--accent); text-decoration: none; }
+    a:hover { text-decoration: underline; }
+    .pill {
+      font-size: 0.72rem; padding: 2px 8px; border-radius: 999px;
+      background: #1b2f23; color: var(--accent);
+    }
+    .pill.revoked { background: #3b1c1c; color: var(--danger); }
+    .toast {
+      margin-top: 10px; padding: 10px 12px; border-radius: 8px;
+      background: #0d1510; border: 1px solid var(--border); font-size: 0.84rem;
+      white-space: pre-wrap;
+    }
+  </style>
+</head>
+<body>
+  <div class="wrap">
+    <header>
+      <div>
+        <h1>BorderlessPay Guard</h1>
+        <div class="subtitle">Altana Smart Agentic Wallet + Textile FX Corridors on Celo Mainnet (Zero-LLM Deterministic Agent)</div>
+      </div>
+      <div class="badges">
+        <span class="badge gold" id="tagBadge">Tag: loading...</span>
+        <span class="badge" id="chainBadge">Celo Mainnet (42220)</span>
+      </div>
+    </header>
+
+    <div class="grid">
+      <!-- Wallet & Identity Overview -->
+      <div class="card col-12">
+        <h2>
+          <span>Agent Wallet & On-Chain Identity (ERC-8004)</span>
+          <button class="btn-secondary" onclick="refreshStatus()">Refresh Balances</button>
+        </h2>
+        <div class="row" style="margin-bottom:12px;">
+          <div>
+            <div class="subtitle">Altana Smart Wallet / EOA Address</div>
+            <div class="mono" id="walletAddr">Loading...</div>
+          </div>
+          <div>
+            <div class="subtitle">ERC-8004 Agent Identity</div>
+            <div class="mono" id="agentIdentity">Not registered yet (auto-registers on first action)</div>
+          </div>
+          <div>
+            <div class="subtitle">Named User Use Case</div>
+            <div style="font-size:0.86rem;">Atlas Studio — Scoped Contractor & Supplier Payroll</div>
+          </div>
+        </div>
+        <div class="stat-row" id="balancesRow"></div>
+      </div>
+
+      <!-- Track 4: Altana Session Key Controller -->
+      <div class="card col-6">
+        <h2>
+          <span>1. Altana Session Key & Policy Guard</span>
+          <span class="pill" id="sessionPill">No Session</span>
+        </h2>
+        <div id="sessionMeta" class="subtitle" style="margin-bottom:8px;">Grant an on-chain session key with spend cap, contract allowlist & expiry.</div>
+        <div class="row">
+          <div>
+            <label>Spend Cap (USD₮)</label>
+            <input id="capUsdt" type="number" step="0.1" value="5" />
+          </div>
+          <div>
+            <label>Period</label>
+            <select id="capPeriod">
+              <option value="day">Day (UTC)</option>
+              <option value="week" selected>Week</option>
+              <option value="month">Month</option>
+            </select>
+          </div>
+          <div>
+            <label>Expiry (Hours)</label>
+            <input id="expiryHours" type="number" value="48" />
+          </div>
+        </div>
+        <label>Allowed Contracts (Enforced On-Chain)</label>
+        <input id="allowlistInfo" readonly value="USD₮ (approve), LimitOrderReactor (swap), Local Stablecoins (transfer)" />
+        <div class="btns">
+          <button class="btn-primary" id="btnGrant" onclick="grantSession()">Grant Session Key</button>
+          <button class="btn-warn" id="btnBreach" onclick="testGuardBreach()">Test Policy Breach (Revert)</button>
+          <button class="btn-danger" id="btnRevoke" onclick="revokeSession()">Revoke Session</button>
+        </div>
+        <div id="sessionToast" class="toast" style="display:none;"></div>
+      </div>
+
+      <!-- Track 1: Textile FX Corridor Payout -->
+      <div class="card col-6">
+        <h2>
+          <span>2. Textile FX Cross-Border Payout</span>
+          <span class="pill">Tagged ERC-8021</span>
+        </h2>
+        <div class="row">
+          <div>
+            <label>Local Corridor</label>
+            <select id="corridor">
+              <option value="wBRL">wBRL — Brazil (Real)</option>
+              <option value="wARS">wARS — Argentina (Peso)</option>
+              <option value="wMXN">wMXN — Mexico (Peso)</option>
+              <option value="wCOP">wCOP — Colombia (Peso)</option>
+              <option value="cNGN">cNGN — Nigeria (Naira)</option>
+              <option value="IDRX">IDRX — Indonesia (Rupiah)</option>
+            </select>
+          </div>
+          <div>
+            <label>Amount (USD₮)</label>
+            <input id="usdtAmount" type="number" step="0.1" min="0.5" value="1.5" />
+          </div>
+        </div>
+        <label>External Recipient Address (Outside Team)</label>
+        <input id="recipient" placeholder="0x... (contractor / supplier wallet)" />
+        <label>Invoice / Job Reference</label>
+        <input id="memo" value="Atlas Studio — Sprint #14 Contractor Payout" />
+        <div class="btns">
+          <button class="btn-secondary" onclick="previewQuote()">Preview Textile FX Quote</button>
+          <button class="btn-primary" id="btnPayout" onclick="executePayout()">Swap & Pay via Session Key</button>
+        </div>
+        <div id="quoteBox" class="quote-box" style="display:none;"></div>
+        <div id="payoutToast" class="toast" style="display:none;"></div>
+      </div>
+
+      <!-- Audit Log -->
+      <div class="card col-12">
+        <h2>
+          <span>3. On-Chain Audit Trail & Proof Log</span>
+          <span class="subtitle">Every execution carries ERC-8021 tag & links to CeloScan</span>
+        </h2>
+        <div class="log-list" id="auditList"></div>
+      </div>
+    </div>
+  </div>
+
+  <script>
+    async function api(url, opts) {
+      const res = await fetch(url, opts);
+      const data = await res.json();
+      if (!res.ok) throw new Error(data.error || "Request failed");
+      return data;
+    }
+
+    function showToast(id, text, isErr = false) {
+      const el = document.getElementById(id);
+      el.style.display = "block";
+      el.style.borderColor = isErr ? "#ff6464" : "#35d07f";
+      el.textContent = text;
+    }
+
+    async function refreshStatus() {
+      try {
+        const s = await api("/api/status");
+        document.getElementById("tagBadge").textContent = "Tag: " + s.attributionTag;
+        document.getElementById("walletAddr").innerHTML = s.walletAddress
+          ? `<a href="https://celoscan.io/address/${s.walletAddress}" target="_blank">${s.walletAddress}</a>`
+          : "Not initialized. Run: npm run wallet:init";
+
+        if (s.agentId) {
+          const url = s.agentPageUrl || `https://8004scan.io`;
+          document.getElementById("agentIdentity").innerHTML =
+            `Agent #${s.agentId} — <a href="${url}" target="_blank">View on 8004scan</a>`;
+        }
+
+        const row = document.getElementById("balancesRow");
+        row.innerHTML = (s.balances || []).map(b => `
+          <div class="stat">
+            <div class="label">${b.symbol}</div>
+            <div class="val">${Number(b.formatted).toFixed(b.symbol === "CELO" ? 4 : 2)}</div>
+          </div>
+        `).join("");
+
+        const pill = document.getElementById("sessionPill");
+        const meta = document.getElementById("sessionMeta");
+        if (s.activeSession && !s.activeSession.revokedAt) {
+          pill.textContent = `Active (${s.activeSession.spendCapUsdt} USD₮ / ${s.activeSession.period})`;
+          pill.className = "pill";
+          meta.innerHTML = `Key: <span class="mono">${s.activeSession.publicKey.slice(0, 14)}...</span> · Grant TX: <a href="https://celoscan.io/tx/${s.activeSession.grantTxHash}" target="_blank">${s.activeSession.grantTxHash.slice(0, 12)}...</a>`;
+        } else if (s.activeSession?.revokedAt) {
+          pill.textContent = "Revoked On-Chain";
+          pill.className = "pill revoked";
+          meta.innerHTML = `Revoked at ${s.activeSession.revokedAt} · TX: <a href="https://celoscan.io/tx/${s.activeSession.revokeTxHash}" target="_blank">${(s.activeSession.revokeTxHash || "").slice(0, 12)}...</a>`;
+        } else {
+          pill.textContent = "No Active Session";
+          pill.className = "pill";
+        }
+
+        const list = document.getElementById("auditList");
+        list.innerHTML = (s.auditLog || []).map(item => `
+          <div class="log-item ${item.status}">
+            <div class="log-top">
+              <span>${item.action} — ${item.summary}</span>
+              <span class="pill ${item.status === "blocked" || item.status === "failed" ? "revoked" : ""}">${item.status.toUpperCase()}</span>
+            </div>
+            <div class="subtitle">
+              ${item.timestamp}
+              ${item.txHash ? `· <a href="https://celoscan.io/tx/${item.txHash}" target="_blank">CeloScan TX</a>` : ""}
+              ${item.attributionCodes ? `· ERC-8021: [${item.attributionCodes.join(", ")}]` : ""}
+            </div>
+          </div>
+        `).join("") || '<div class="subtitle">No actions recorded yet.</div>';
+      } catch (e) {
+        console.error(e);
+      }
+    }
+
+    async function previewQuote() {
+      const corridor = document.getElementById("corridor").value;
+      const usdtAmount = document.getElementById("usdtAmount").value;
+      const box = document.getElementById("quoteBox");
+      box.style.display = "block";
+      box.textContent = "Fetching live Textile FX RFQ preview...";
+      try {
+        const q = await api("/api/quote", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ corridor, usdtAmount }),
+        });
+        box.innerHTML = `<strong>${q.corridor}</strong> · Status: ${q.status}<br/>
+          Spend: <b>${q.sellAmountDisplay} USD₮</b> → Receive: <b>${Number(q.buyAmountDisplay).toFixed(4)} ${q.buyToken.symbol}</b> (Rate: 1 USD₮ ≈ ${q.effectiveRate} ${q.buyToken.symbol})`;
+      } catch (e) {
+        box.textContent = "Quote error: " + e.message;
+      }
+    }
+
+    async function grantSession() {
+      showToast("sessionToast", "Granting Altana session key on Celo mainnet...");
+      try {
+        const res = await api("/api/session/grant", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            spendCapUsdt: document.getElementById("capUsdt").value,
+            period: document.getElementById("capPeriod").value,
+            expiryHours: Number(document.getElementById("expiryHours").value),
+          }),
+        });
+        showToast("sessionToast", "Session granted! TX: " + res.transactionHash);
+        refreshStatus();
+      } catch (e) {
+        showToast("sessionToast", "Error: " + e.message, true);
+      }
+    }
+
+    async function testGuardBreach() {
+      showToast("sessionToast", "Simulating unauthorized contract call under session key...");
+      try {
+        const res = await api("/api/demo/guard", { method: "POST" });
+        showToast("sessionToast", res.message);
+        refreshStatus();
+      } catch (e) {
+        showToast("sessionToast", "Error: " + e.message, true);
+      }
+    }
+
+    async function revokeSession() {
+      showToast("sessionToast", "Revoking session key on Celo mainnet...");
+      try {
+        const res = await api("/api/session/revoke", { method: "POST" });
+        showToast("sessionToast", "Session revoked! TX: " + res.transactionHash);
+        refreshStatus();
+      } catch (e) {
+        showToast("sessionToast", "Error: " + e.message, true);
+      }
+    }
+
+    async function executePayout() {
+      showToast("payoutToast", "Executing guarded Textile FX swap + external payout...");
+      try {
+        const res = await api("/api/payout", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            corridor: document.getElementById("corridor").value,
+            usdtAmount: document.getElementById("usdtAmount").value,
+            recipient: document.getElementById("recipient").value.trim(),
+            memo: document.getElementById("memo").value.trim(),
+          }),
+        });
+        showToast("payoutToast", `Payout succeeded!\nSwap+Transfer TX: ${res.txHash}\nSent: ${res.localSentDisplay} ${res.corridor}`);
+        refreshStatus();
+      } catch (e) {
+        showToast("payoutToast", "Blocked/Error: " + e.message, true);
+      }
+    }
+
+    refreshStatus();
+  </script>
+</body>
+</html>
