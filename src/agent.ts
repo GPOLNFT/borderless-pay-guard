@@ -141,18 +141,27 @@ export interface GuardedPayoutDeps {
   appendAuditFn?: typeof appendAudit;
 }
 
-function assertAllowedRecipient(recipient: Address, selfAddress: Address): void {
+export function assertAllowedRecipient(recipient: Address, selfAddress: Address): void {
   if (recipient.toLowerCase() === selfAddress.toLowerCase()) {
     throw new Error(
       "Policy guard: recipient cannot be the team/agent wallet itself (hackathon rules require an external recipient).",
     );
   }
   const rawAllowlist = process.env.RECIPIENT_ALLOWLIST?.trim();
+  const requireAllowlist = process.env.REQUIRE_ALLOWLIST === "true";
+  if (requireAllowlist && !rawAllowlist) {
+    throw new Error(
+      "Policy guard: REQUIRE_ALLOWLIST=true requires RECIPIENT_ALLOWLIST to contain approved recipient addresses.",
+    );
+  }
   if (rawAllowlist) {
     const allowed = rawAllowlist
       .split(",")
       .map((s) => s.trim().toLowerCase())
       .filter(Boolean);
+    if (requireAllowlist && allowed.length === 0) {
+      throw new Error("Policy guard: REQUIRE_ALLOWLIST=true requires non-empty RECIPIENT_ALLOWLIST.");
+    }
     if (allowed.length > 0 && !allowed.includes(recipient.toLowerCase())) {
       throw new Error(`Policy guard: recipient ${recipient} is not in RECIPIENT_ALLOWLIST.`);
     }
@@ -302,6 +311,11 @@ export async function executeGuardedPayout(
 
   const swapTxObj = await pub.getTransaction({ hash: swapRes.transactionHash });
   const swapAttributionCodes = await verifyAttr(swapTxObj.input);
+  if (!swapAttributionCodes.includes(DEFAULT_ATTRIBUTION_TAG)) {
+    throw new Error(
+      `Attribution verification failed on swap TX ${swapRes.transactionHash}: missing "${DEFAULT_ATTRIBUTION_TAG}" in ERC-8021 calldata suffix.`,
+    );
+  }
 
   // Report swap hash to Textile FX
   const textileReport = await (deps.reportSwap ?? reportSwapToTextile)({
@@ -350,9 +364,20 @@ export async function executeGuardedPayout(
     );
   }
 
-  const finalTxHash = transferRes.transactionHash ?? swapRes.transactionHash;
+  if (transferRes.status !== "CONFIRMED" || !transferRes.transactionHash) {
+    throw new Error(
+      `Swap succeeded (${swapRes.transactionHash}), but transfer did not confirm (status: ${transferRes.status ?? "unknown"}).`,
+    );
+  }
+
+  const finalTxHash = transferRes.transactionHash;
   const txObj = await pub.getTransaction({ hash: finalTxHash });
   const attributionCodes = await verifyAttr(txObj.input);
+  if (!attributionCodes.includes(DEFAULT_ATTRIBUTION_TAG)) {
+    throw new Error(
+      `Attribution verification failed on transfer TX ${finalTxHash}: missing "${DEFAULT_ATTRIBUTION_TAG}" in ERC-8021 calldata suffix.`,
+    );
+  }
   const localSentDisplay = formatUnits(amountToSend, buyDecimals);
   const rampUrl = buildRipioRampUrl(buyToken, recipient, localSentDisplay);
 
@@ -417,6 +442,7 @@ export async function runPolicyBreachDemo(
   let unexpectedlySucceeded = false;
   let revertTxHash: string | undefined;
   let blockedReason: string | undefined;
+  let enforcementLayer: "onchain_revert" | "altana_relay_policy" = "altana_relay_policy";
 
   try {
     const execResult = (await client.execute({
@@ -434,13 +460,25 @@ export async function runPolicyBreachDemo(
     if (execResult?.status === "REVERTED") {
       revertTxHash = execResult.transactionHash;
       blockedReason = "On-chain transaction reverted (status: REVERTED)";
+      enforcementLayer = "onchain_revert";
     } else {
       unexpectedlySucceeded = true;
     }
   } catch (err: unknown) {
-    const e = err as { message?: string; transactionHash?: string };
-    blockedReason = e?.message ?? String(err);
+    const e = err as { message?: string; transactionHash?: string; code?: string };
+    const reason = e?.message ?? String(err);
+    const isPolicyOrRevertRejection =
+      /not allowed|permission|policy|unauthorized|revert|spend.*limit|NoSpendPermissions|Allowlist/i.test(
+        `${reason} ${e?.code ?? ""}`,
+      );
+    if (!isPolicyOrRevertRejection) {
+      throw new Error(
+        `Policy breach check aborted due to non-policy/network error (not counted as blocked): ${reason}`,
+      );
+    }
+    blockedReason = reason;
     revertTxHash = e?.transactionHash;
+    enforcementLayer = revertTxHash ? "onchain_revert" : "altana_relay_policy";
   }
 
   if (unexpectedlySucceeded) {
@@ -452,13 +490,18 @@ export async function runPolicyBreachDemo(
     status: "blocked",
     summary: `Altana Session Key blocked unauthorized call to ${disallowedTarget}`,
     txHash: revertTxHash,
-    details: { reason: blockedReason, revertTxHash: revertTxHash ?? null },
+    details: {
+      reason: blockedReason,
+      enforcementLayer,
+      revertTxHash: revertTxHash ?? null,
+    },
   });
   return {
     blocked: true,
+    enforcementLayer,
     target: disallowedTarget,
     txHash: revertTxHash ?? null,
-    message: `BLOCKED ON-CHAIN by Altana Session Policy: ${blockedReason}`,
+    message: `BLOCKED (${enforcementLayer}) by Altana Session Policy: ${blockedReason}`,
   };
 }
 
@@ -473,9 +516,7 @@ export async function transferCorridorBalance(params: {
   }
   const recipient = params.recipient as Address;
   const { account } = requireAdminWallet();
-  if (recipient.toLowerCase() === account.address.toLowerCase()) {
-    throw new Error("Recipient cannot be the agent wallet itself.");
-  }
+  assertAllowedRecipient(recipient, account.address);
   const token = resolveCorridorToken(params.corridor);
   const session = loadActiveSession();
   const client = createAltanaClient();
@@ -519,9 +560,17 @@ export async function transferCorridorBalance(params: {
     ],
     chainId: CELO_CHAIN_ID,
   });
-  const txHash = res.transactionHash!;
+  if (res.status !== "CONFIRMED" || !res.transactionHash) {
+    throw new Error(`Transfer did not confirm (status: ${res.status ?? "unknown"}).`);
+  }
+  const txHash = res.transactionHash;
   const txObj = await pub.getTransaction({ hash: txHash });
   const attributionCodes = await verifyTxAttribution(txObj.input);
+  if (!attributionCodes.includes(DEFAULT_ATTRIBUTION_TAG)) {
+    throw new Error(
+      `Attribution verification failed on transfer TX ${txHash}: missing "${DEFAULT_ATTRIBUTION_TAG}" in ERC-8021 calldata suffix.`,
+    );
+  }
   const localSentDisplay = formatUnits(sendAmount, decimals);
 
   appendAudit({

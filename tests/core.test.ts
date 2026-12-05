@@ -13,7 +13,7 @@ import {
 } from "../src/config.js";
 import { buildDefaultPermissions } from "../src/altana.js";
 import { requestFirmQuote, signTakerProof } from "../src/textile.js";
-import { executeGuardedPayout, runPolicyBreachDemo } from "../src/agent.js";
+import { assertAllowedRecipient, executeGuardedPayout, runPolicyBreachDemo } from "../src/agent.js";
 
 test("ERC-8021 attribution tag roundtrip includes celo_6c45c5df7df6", () => {
   const codes = attributionCodes([APP_CODE, DEFAULT_ATTRIBUTION_TAG]);
@@ -257,9 +257,64 @@ test("executeGuardedPayout enforces self-guard, zero-delta abort, and swap+trans
     ),
     /unsafe swap target/i,
   );
+
+  // 6. Unconfirmed transfer must throw instead of falling back to swap TX hash
+  const badTransferDeps = makeMockDeps(6_500_000_000_000_000_000n);
+  let transferExecIdx = 0;
+  badTransferDeps.createClient = () =>
+    ({
+      execute: async () => {
+        transferExecIdx += 1;
+        return transferExecIdx === 1
+          ? { status: "CONFIRMED", transactionHash: fakeSwapHash }
+          : { status: "REVERTED", transactionHash: undefined };
+      },
+    }) as never;
+  wbrlReadCount = 0;
+  await assert.rejects(
+    executeGuardedPayout(
+      { corridor: "wBRL", usdtAmount: "1.2", recipient: externalRecipient },
+      badTransferDeps,
+    ),
+    /transfer did not confirm/i,
+  );
+
+  // 7. Missing ERC-8021 attribution tag on swap TX must reject
+  const noTagDeps = makeMockDeps(6_500_000_000_000_000_000n);
+  noTagDeps.verifyAttribution = async () => ["altana", APP_CODE];
+  await assert.rejects(
+    executeGuardedPayout(
+      { corridor: "wBRL", usdtAmount: "1.2", recipient: externalRecipient },
+      noTagDeps,
+    ),
+    /Attribution verification failed/i,
+  );
 });
 
-test("runPolicyBreachDemo throws if an unauthorized call unexpectedly succeeds", async () => {
+test("assertAllowedRecipient enforces RECIPIENT_ALLOWLIST and REQUIRE_ALLOWLIST", () => {
+  const self = "0xc633A4acD4581B6d619f991d29Fb25f1e6d621Da" as Address;
+  const approved = "0xFA0Bdb05348eaA61E79d3D08B32095287dF1FAC0" as Address;
+  const outsider = "0x000000000000000000000000000000000000dEaD" as Address;
+
+  const prevList = process.env.RECIPIENT_ALLOWLIST;
+  const prevReq = process.env.REQUIRE_ALLOWLIST;
+  try {
+    process.env.REQUIRE_ALLOWLIST = "true";
+    delete process.env.RECIPIENT_ALLOWLIST;
+    assert.throws(() => assertAllowedRecipient(approved, self), /REQUIRE_ALLOWLIST=true/i);
+
+    process.env.RECIPIENT_ALLOWLIST = approved;
+    assert.doesNotThrow(() => assertAllowedRecipient(approved, self));
+    assert.throws(() => assertAllowedRecipient(outsider, self), /not in RECIPIENT_ALLOWLIST/i);
+  } finally {
+    if (prevList !== undefined) process.env.RECIPIENT_ALLOWLIST = prevList;
+    else delete process.env.RECIPIENT_ALLOWLIST;
+    if (prevReq !== undefined) process.env.REQUIRE_ALLOWLIST = prevReq;
+    else delete process.env.REQUIRE_ALLOWLIST;
+  }
+});
+
+test("runPolicyBreachDemo separates policy/revert blocks from network errors", async () => {
   await assert.rejects(
     runPolicyBreachDemo({
       loadSession: () => ({} as never),
@@ -267,6 +322,20 @@ test("runPolicyBreachDemo throws if an unauthorized call unexpectedly succeeds",
       createClient: () => ({ execute: async () => ({ status: "CONFIRMED" }) }) as never,
     }),
     /Unexpectedly succeeded/i,
+  );
+
+  await assert.rejects(
+    runPolicyBreachDemo({
+      loadSession: () => ({} as never),
+      appendAuditFn: () => {},
+      createClient: () =>
+        ({
+          execute: async () => {
+            throw new Error("fetch failed: ECONNREFUSED");
+          },
+        }) as never,
+    }),
+    /non-policy\/network error/i,
   );
 
   const revertedHash = ("0x" + "cc".repeat(32)) as Hex;
@@ -279,6 +348,7 @@ test("runPolicyBreachDemo throws if an unauthorized call unexpectedly succeeds",
       }) as never,
   });
   assert.equal(reverted?.blocked, true);
+  assert.equal(reverted?.enforcementLayer, "onchain_revert");
   assert.equal(reverted?.txHash, revertedHash);
 
   const blocked = await runPolicyBreachDemo({
@@ -292,4 +362,5 @@ test("runPolicyBreachDemo throws if an unauthorized call unexpectedly succeeds",
       }) as never,
   });
   assert.equal(blocked?.blocked, true);
+  assert.equal(blocked?.enforcementLayer, "altana_relay_policy");
 });

@@ -17,6 +17,12 @@ import {
 const PORT = Number(process.env.PORT ?? 3420);
 const HOST = process.env.HOST?.trim() || "127.0.0.1";
 const ADMIN_TOKEN = process.env.ADMIN_TOKEN?.trim() || "";
+const LOOPBACK_HOSTS = new Set(["127.0.0.1", "localhost", "::1"]);
+if (!LOOPBACK_HOSTS.has(HOST.toLowerCase()) && !ADMIN_TOKEN) {
+  throw new Error(
+    `Security guard: refusing to bind public/non-loopback HOST="${HOST}" without ADMIN_TOKEN set.`,
+  );
+}
 const INDEX_HTML_PATH = resolve(process.cwd(), "public", "index.html");
 const LOGO_JPG_PATH = resolve(process.cwd(), "public", "logo.jpg");
 
@@ -61,14 +67,14 @@ const server = createServer(async (req, res) => {
       return;
     }
 
-    if (req.method === "GET" && url.pathname === "/api/status") {
-      const status = await getFullStatus();
-      sendJson(res, 200, status);
+    if (url.pathname.startsWith("/api/") && !isAuthorized(req)) {
+      sendJson(res, 401, { error: "Unauthorized: missing or invalid ADMIN_TOKEN" });
       return;
     }
 
-    if (req.method === "POST" && url.pathname.startsWith("/api/") && !isAuthorized(req)) {
-      sendJson(res, 401, { error: "Unauthorized: missing or invalid ADMIN_TOKEN" });
+    if (req.method === "GET" && url.pathname === "/api/status") {
+      const status = await getFullStatus();
+      sendJson(res, 200, status);
       return;
     }
 
