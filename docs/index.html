@@ -3,14 +3,16 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>BorderlessPay Guard — Altana + Textile FX on Celo Mainnet</title>
+  <title>BorderlessPay Guard — Altana Smart Wallets + Textile FX on Celo</title>
   <style>
     :root {
-      --bg: #0b120e;
-      --card: #121d16;
-      --border: #23382b;
-      --text: #eef6f0;
-      --muted: #93a89b;
+      --bg: #070d0a;
+      --bg2: #0d1712;
+      --card: rgba(16, 28, 21, 0.88);
+      --border: rgba(53, 208, 127, 0.18);
+      --border-strong: rgba(53, 208, 127, 0.38);
+      --text: #f2f8f4;
+      --muted: #92aa9b;
       --accent: #35d07f;
       --gold: #fcff52;
       --danger: #ff6464;
@@ -20,93 +22,213 @@
     body {
       margin: 0;
       font-family: Inter, ui-sans-serif, system-ui, -apple-system, sans-serif;
-      background: radial-gradient(circle at top right, #16291e 0%, var(--bg) 55%);
+      background:
+        radial-gradient(900px 480px at 85% -10%, rgba(53, 208, 127, 0.16), transparent 60%),
+        radial-gradient(700px 420px at 10% 10%, rgba(252, 255, 82, 0.08), transparent 55%),
+        linear-gradient(180deg, var(--bg) 0%, #050907 100%);
       color: var(--text);
       line-height: 1.5;
+      min-height: 100vh;
     }
-    .wrap { max-width: 1180px; margin: 0 auto; padding: 24px 18px 48px; }
+    .wrap { max-width: 1220px; margin: 0 auto; padding: 26px 20px 56px; }
     header {
       display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center;
-      gap: 12px; padding-bottom: 18px; border-bottom: 1px solid var(--border); margin-bottom: 20px;
+      gap: 16px; padding: 18px 22px; border-radius: 18px;
+      background: linear-gradient(135deg, rgba(19, 34, 25, 0.92), rgba(11, 20, 15, 0.92));
+      border: 1px solid var(--border-strong);
+      box-shadow: 0 20px 45px rgba(0, 0, 0, 0.45);
+      margin-bottom: 18px;
     }
-    h1 { margin: 0; font-size: 1.55rem; letter-spacing: -0.02em; }
-    .subtitle { color: var(--muted); font-size: 0.9rem; margin-top: 4px; }
+    .brand { display: flex; align-items: center; gap: 14px; }
+    .logo-box {
+      width: 48px; height: 48px; border-radius: 13px;
+      background: #0b120e; border: 1px solid var(--border-strong);
+      display: grid; place-items: center; flex-shrink: 0;
+      box-shadow: 0 0 24px rgba(53, 208, 127, 0.22);
+    }
+    h1 { margin: 0; font-size: 1.55rem; letter-spacing: -0.02em; display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
+    .live-dot {
+      font-size: 0.72rem; font-weight: 600; padding: 3px 9px; border-radius: 999px;
+      background: rgba(53, 208, 127, 0.14); color: var(--accent); border: 1px solid rgba(53, 208, 127, 0.35);
+      display: inline-flex; align-items: center; gap: 5px;
+    }
+    .live-dot::before {
+      content: ""; width: 7px; height: 7px; border-radius: 50%; background: var(--accent);
+      box-shadow: 0 0 8px var(--accent);
+    }
+    .subtitle { color: var(--muted); font-size: 0.88rem; margin-top: 3px; }
     .badges { display: flex; flex-wrap: wrap; gap: 8px; }
     .badge {
-      font-size: 0.78rem; padding: 5px 10px; border-radius: 999px;
-      border: 1px solid var(--border); background: #16241b; color: var(--accent);
+      font-size: 0.76rem; padding: 6px 11px; border-radius: 999px;
+      border: 1px solid var(--border); background: rgba(12, 22, 16, 0.9); color: var(--accent);
       font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+      transition: transform 0.15s, border-color 0.15s;
     }
-    .badge.gold { color: var(--gold); }
+    .badge:hover { transform: translateY(-1px); border-color: var(--accent); text-decoration: none; }
+    .badge.gold { color: var(--gold); border-color: rgba(252, 255, 82, 0.28); }
+
+    .kpi-grid { display: grid; grid-template-columns: repeat(4, 1fr); gap: 12px; margin-bottom: 18px; }
+    @media (max-width: 900px) { .kpi-grid { grid-template-columns: repeat(2, 1fr); } }
+    @media (max-width: 540px) { .kpi-grid { grid-template-columns: 1fr; } }
+    .kpi {
+      background: var(--card); border: 1px solid var(--border); border-radius: 14px; padding: 14px 16px;
+      backdrop-filter: blur(8px);
+    }
+    .kpi-k { font-size: 0.72rem; text-transform: uppercase; letter-spacing: 0.08em; color: var(--muted); }
+    .kpi-v { font-size: 1.08rem; font-weight: 700; margin-top: 4px; color: var(--text); }
+    .kpi-s { font-size: 0.78rem; color: var(--accent); margin-top: 2px; }
+
+    .flow-bar {
+      display: grid; grid-template-columns: repeat(4, 1fr); gap: 10px;
+      margin-bottom: 18px; padding: 14px; border-radius: 14px;
+      background: rgba(12, 22, 16, 0.75); border: 1px solid var(--border);
+    }
+    @media (max-width: 820px) { .flow-bar { grid-template-columns: 1fr; } }
+    .flow-step {
+      position: relative; padding: 10px 12px; border-radius: 10px;
+      background: #0a130e; border: 1px solid rgba(53, 208, 127, 0.16);
+    }
+    .flow-num { font-size: 0.7rem; font-weight: 700; color: var(--gold); text-transform: uppercase; letter-spacing: 0.08em; }
+    .flow-title { font-size: 0.9rem; font-weight: 600; margin-top: 2px; }
+    .flow-desc { font-size: 0.78rem; color: var(--muted); margin-top: 2px; }
+
     .grid { display: grid; grid-template-columns: repeat(12, 1fr); gap: 16px; }
     .col-12 { grid-column: span 12; }
     .col-6 { grid-column: span 6; }
     @media (max-width: 900px) { .col-6 { grid-column: span 12; } }
     .card {
       background: var(--card); border: 1px solid var(--border);
-      border-radius: 14px; padding: 18px;
+      border-radius: 16px; padding: 20px; backdrop-filter: blur(8px);
+      box-shadow: 0 12px 30px rgba(0, 0, 0, 0.25);
     }
-    .card h2 { margin: 0 0 12px; font-size: 1.02rem; display: flex; align-items: center; justify-content: space-between; gap: 8px; flex-wrap: wrap; }
-    .stat-row { display: flex; flex-wrap: wrap; gap: 10px; }
+    .card h2 {
+      margin: 0 0 14px; font-size: 1.04rem;
+      display: flex; align-items: center; justify-content: space-between; gap: 8px; flex-wrap: wrap;
+    }
+    .stat-row { display: grid; grid-template-columns: repeat(auto-fit, minmax(128px, 1fr)); gap: 10px; }
     .stat {
-      flex: 1 1 130px; background: #0e1712; border: 1px solid var(--border);
-      border-radius: 10px; padding: 10px 12px;
+      background: #09110c; border: 1px solid var(--border);
+      border-radius: 11px; padding: 11px 13px;
     }
-    .stat .label { font-size: 0.74rem; color: var(--muted); text-transform: uppercase; letter-spacing: 0.04em; }
-    .stat .val { font-size: 1.05rem; font-weight: 600; margin-top: 2px; font-family: ui-monospace, monospace; }
-    label { display: block; font-size: 0.82rem; color: var(--muted); margin: 10px 0 4px; }
+    .stat .label { font-size: 0.72rem; color: var(--muted); text-transform: uppercase; letter-spacing: 0.05em; }
+    .stat .val { font-size: 1.08rem; font-weight: 700; margin-top: 3px; font-family: ui-monospace, monospace; }
+    .stat.highlight { border-color: rgba(252, 255, 82, 0.35); }
+    .stat.highlight .val { color: var(--gold); }
+
+    label { display: block; font-size: 0.8rem; color: var(--muted); margin: 10px 0 5px; }
     input, select {
-      width: 100%; padding: 9px 11px; border-radius: 8px; border: 1px solid var(--border);
-      background: #0d1510; color: var(--text); font-size: 0.92rem;
+      width: 100%; padding: 10px 12px; border-radius: 9px; border: 1px solid var(--border);
+      background: #08100b; color: var(--text); font-size: 0.9rem;
     }
-    .row { display: flex; gap: 10px; flex-wrap: wrap; }
-    .row > * { flex: 1 1 140px; }
+    input:focus, select:focus { outline: none; border-color: var(--accent); }
+    .row { display: flex; gap: 12px; flex-wrap: wrap; }
+    .row > * { flex: 1 1 160px; }
     .btns { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 14px; }
     button {
-      cursor: pointer; border: 0; border-radius: 8px; padding: 9px 14px;
-      font-weight: 600; font-size: 0.88rem; transition: opacity 0.15s;
+      cursor: pointer; border: 0; border-radius: 9px; padding: 9px 15px;
+      font-weight: 600; font-size: 0.86rem; transition: transform 0.12s, opacity 0.15s;
     }
-    button:hover { opacity: 0.9; }
-    .btn-primary { background: var(--accent); color: #052012; }
-    .btn-secondary { background: #1e3125; color: var(--text); border: 1px solid var(--border); }
+    button:hover { opacity: 0.92; transform: translateY(-1px); }
+    .btn-primary { background: linear-gradient(135deg, #35d07f, #27b36a); color: #041c0f; }
+    .btn-secondary { background: #17271d; color: var(--text); border: 1px solid var(--border); }
     .mono { font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 0.83rem; word-break: break-all; }
     .toast {
-      margin-top: 10px; padding: 10px 12px; border-radius: 8px;
-      background: #0d1510; border: 1px solid var(--border); font-size: 0.84rem;
+      margin-top: 12px; padding: 12px 14px; border-radius: 10px;
+      background: #08100b; border: 1px solid var(--border-strong); font-size: 0.84rem;
       white-space: pre-wrap; word-break: break-word;
     }
-    .log-list { display: flex; flex-direction: column; gap: 8px; }
+    .guard-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; margin-top: 10px; }
+    @media (max-width: 600px) { .guard-grid { grid-template-columns: 1fr; } }
+    .guard-box {
+      padding: 11px 13px; border-radius: 10px; background: #08100b;
+      border: 1px solid var(--border); font-size: 0.82rem;
+    }
+    .guard-box.blocked { border-color: rgba(255, 100, 100, 0.45); background: rgba(45, 14, 14, 0.35); }
+    .log-list { display: flex; flex-direction: column; gap: 9px; }
     .log-item {
-      padding: 10px 12px; border-radius: 9px; background: #0e1712;
+      padding: 12px 14px; border-radius: 11px; background: #09110c;
       border: 1px solid var(--border); font-size: 0.85rem;
     }
-    .log-item.blocked { border-color: rgba(255, 184, 77, 0.45); }
+    .log-item.blocked { border-color: rgba(255, 184, 77, 0.45); background: rgba(38, 25, 8, 0.35); }
     .log-top { display: flex; justify-content: space-between; gap: 8px; font-weight: 600; flex-wrap: wrap; }
     a { color: var(--accent); text-decoration: none; }
     a:hover { text-decoration: underline; }
     .pill {
-      font-size: 0.72rem; padding: 2px 8px; border-radius: 999px;
-      background: #1b2f23; color: var(--accent);
+      font-size: 0.72rem; padding: 3px 9px; border-radius: 999px;
+      background: rgba(53, 208, 127, 0.14); color: var(--accent); border: 1px solid rgba(53, 208, 127, 0.25);
     }
-    .pill.revoked { background: #3b1c1c; color: var(--danger); }
+    .pill.revoked { background: rgba(255, 100, 100, 0.15); color: var(--danger); border-color: rgba(255, 100, 100, 0.35); }
   </style>
 </head>
 <body>
   <div class="wrap">
     <header>
-      <div>
-        <h1>BorderlessPay Guard</h1>
-        <div class="subtitle">Altana Smart Agentic Wallet + Textile FX Corridors on Celo Mainnet (Live Mainnet Verifier & Console)</div>
+      <div class="brand">
+        <div class="logo-box">
+          <svg width="28" height="28" viewBox="0 0 24 24" fill="none">
+            <path d="M12 2L4 5.5V11.5C4 16.8 7.4 21.6 12 23C16.6 21.6 20 16.8 20 11.5V5.5L12 2Z" stroke="#35d07f" stroke-width="2" fill="rgba(53,208,127,0.12)"/>
+            <path d="M8 12.5L11 15.5L16.5 9.5" stroke="#fcff52" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/>
+          </svg>
+        </div>
+        <div>
+          <h1>BorderlessPay Guard <span class="live-dot">Celo Mainnet</span></h1>
+          <div class="subtitle">Policy-Enforced Cross-Border Payroll Agent · Altana Smart Wallets + Textile FX Corridors</div>
+        </div>
       </div>
       <div class="badges">
-        <span class="badge gold">ERC-8021: celo_6c45c5df7df6</span>
-        <span class="badge">ERC-8004: Agent #10257</span>
-        <span class="badge">Celo Mainnet (42220)</span>
+        <a class="badge gold" href="https://8004scan.io/agents/celo/10257" target="_blank">ERC-8004 #10257 ↗</a>
+        <a class="badge" href="https://celoscan.io/address/0xc633A4acD4581B6d619f991d29Fb25f1e6d621Da" target="_blank">CeloScan Wallet ↗</a>
+        <a class="badge" href="https://github.com/GPOLNFT/borderless-pay-guard" target="_blank">GitHub Repo ↗</a>
       </div>
     </header>
 
+    <div class="kpi-grid">
+      <div class="kpi">
+        <div class="kpi-k">Named User & Job</div>
+        <div class="kpi-v">Atlas Studio</div>
+        <div class="kpi-s">Brazil & Argentina Contractor Payroll</div>
+      </div>
+      <div class="kpi">
+        <div class="kpi-k">On-Chain Guardrail</div>
+        <div class="kpi-v">Altana Session Key</div>
+        <div class="kpi-s">3.5 USD₮/wk Cap · 1-TX Revoked</div>
+      </div>
+      <div class="kpi">
+        <div class="kpi-k">Stablecoin FX Rail</div>
+        <div class="kpi-v">Textile FX RFQ v2</div>
+        <div class="kpi-s">wBRL · wARS · wMXN · wCOP · cNGN · IDRX</div>
+      </div>
+      <div class="kpi">
+        <div class="kpi-k">Attribution & Cost</div>
+        <div class="kpi-v">celo_6c45c5df7df6</div>
+        <div class="kpi-s">ERC-8021 Tagged · 0 LLM Runtime Cost</div>
+      </div>
+    </div>
+
+    <div class="flow-bar">
+      <div class="flow-step">
+        <div class="flow-num">Step 1 · Authority</div>
+        <div class="flow-title">Altana KeyStore Session</div>
+        <div class="flow-desc">Owner grants 3.5 USD₮/wk cap, contract allowlist & 48h expiry.</div>
+      </div>
+      <div class="flow-step">
+        <div class="flow-num">Step 2 · FX Quote</div>
+        <div class="flow-title">Textile RFQ v2</div>
+        <div class="flow-desc">Wallet signs EIP-712 TakerControl; zero API key required.</div>
+      </div>
+      <div class="flow-step">
+        <div class="flow-num">Step 3 · Swap & Pay</div>
+        <div class="flow-title">External Payout</div>
+        <div class="flow-desc">Swaps USD₮ → wBRL/wARS and pays contractor 0xcef6...c1ebc.</div>
+      </div>
+      <div class="flow-step">
+        <div class="flow-num">Step 4 · Kill Switch</div>
+        <div class="flow-title">Policy Revert & Revoke</div>
+        <div class="flow-desc">Unauthorized call blocked; 1-TX revoke halts session permanently.</div>
+      </div>
+    </div>
+
     <div class="grid">
-      <!-- Live On-Chain Balances & Identity -->
       <div class="card col-12">
         <h2>
           <span>1. Live Celo Mainnet Wallet & ERC-8004 Inspector</span>
@@ -118,43 +240,51 @@
             <input id="inspectAddr" value="0xc633A4acD4581B6d619f991d29Fb25f1e6d621Da" />
           </div>
           <div>
-            <label>ERC-8004 Agent Identity (Live from Registry)</label>
+            <label>ERC-8004 Agent Identity (Live Registry Read)</label>
             <div class="mono" style="padding-top:10px;" id="agentIdentity">Checking Celo mainnet...</div>
           </div>
           <div>
-            <label>Named User Use Case</label>
-            <div style="padding-top:10px;font-size:0.88rem;">Atlas Studio — Scoped Contractor & Supplier Payroll</div>
+            <label>Altana Session Key Status</label>
+            <div style="padding-top:10px;"><span class="pill revoked">REVOKED ON-CHAIN (TX 0x2cd2...85c7)</span></div>
           </div>
         </div>
         <div class="stat-row" id="balancesRow"></div>
       </div>
 
-      <!-- Live ERC-8021 Calldata Attribution Verifier -->
       <div class="card col-6">
         <h2>
           <span>2. Live ERC-8021 Attribution Tag Verifier</span>
-          <span class="pill">On-Chain RPC</span>
+          <span class="pill">Live RPC</span>
         </h2>
-        <div class="subtitle">Fetch any Celo Mainnet transaction directly from <code>forno.celo.org</code> and decode its ERC-8021 attribution codes.</div>
+        <div class="subtitle">Read any Celo Mainnet transaction from <code>forno.celo.org</code> and decode its ERC-8021 calldata suffix.</div>
         <label>Celo Mainnet Transaction Hash</label>
         <input id="txInput" value="0x3b6199cf5c8b6811e9b79da57eaec9dbbb252e40217d7258f91e5b8eaa18e45c" />
         <div class="btns">
           <button class="btn-primary" onclick="verifyTx()">Verify ERC-8021 Tag Live</button>
-          <button class="btn-secondary" onclick="setTx('0xa16fa5d6c54e6314e45a5aad6e6813bdb67740191cd3765ac6a4bd1534d3e7f7')">Load wBRL TX</button>
-          <button class="btn-secondary" onclick="setTx('0xf0b338763ebdacace7ee7af20fbc0c03e1b4fa9812f4280ad58f61d1b653ac55')">Load wARS Swap</button>
+          <button class="btn-secondary" onclick="setTx('0xa16fa5d6c54e6314e45a5aad6e6813bdb67740191cd3765ac6a4bd1534d3e7f7')">wBRL Payout</button>
+          <button class="btn-secondary" onclick="setTx('0xf0b338763ebdacace7ee7af20fbc0c03e1b4fa9812f4280ad58f61d1b653ac55')">wARS Swap</button>
         </div>
         <div id="txResult" class="toast" style="display:none;"></div>
       </div>
 
-      <!-- Ripio Off-Ramp & Corridor Payout Builder -->
       <div class="card col-6">
         <h2>
-          <span>3. Textile FX Corridor & Off-Ramp Builder</span>
-          <span class="pill">6 Live Corridors</span>
+          <span>3. Altana Policy Guard & Textile Off-Ramp</span>
+          <span class="pill">On-Chain Enforced</span>
         </h2>
-        <div class="row">
+        <div class="guard-grid">
+          <div class="guard-box">
+            <strong style="color:var(--accent);">✓ Allowlisted Calls</strong><br/>
+            USD₮ <code>approve</code>, Textile <code>LimitOrderReactor</code>, and 6 local stablecoin <code>transfer</code> calls inside <code>3.5 USD₮/wk</code>.
+          </div>
+          <div class="guard-box blocked">
+            <strong style="color:var(--danger);">✕ Policy Breach Proof</strong><br/>
+            Call to <code>0x...dEaD</code> reverted on-chain: <em>"This session key is not allowed to make this call."</em>
+          </div>
+        </div>
+        <div class="row" style="margin-top:6px;">
           <div>
-            <label>Target Local Stablecoin</label>
+            <label>Corridor</label>
             <select id="corridor">
               <option value="wBRL">wBRL — Brazil (Real)</option>
               <option value="wARS" selected>wARS — Argentina (Peso)</option>
@@ -169,23 +299,18 @@
             <input id="localAmount" type="number" value="2096" />
           </div>
         </div>
-        <label>External Recipient Wallet (Live Example: External Contractor)</label>
+        <label>External Contractor Wallet</label>
         <input id="recipientAddr" value="0xcef6fb52a38dad35f4b6ba4f9062a62cc16c1ebc" />
         <div class="btns">
-          <button class="btn-primary" onclick="generatePayoutPlan()">Generate Off-Ramp & CLI Command</button>
+          <button class="btn-primary" onclick="generatePayoutPlan()">Build Ripio Off-Ramp & CLI Command</button>
         </div>
         <div id="planResult" class="toast" style="display:none;"></div>
       </div>
 
-      <!-- Verified Mainnet Audit Trail -->
       <div class="card col-12">
         <h2>
-          <span>4. Verified Celo Mainnet Hackathon Execution Log</span>
-          <span class="subtitle">
-            <a href="https://github.com/GPOLNFT/borderless-pay-guard" target="_blank">GitHub Repo</a> ·
-            <a href="https://8004scan.io/agents/celo/10257" target="_blank">8004scan #10257</a> ·
-            <a href="https://celoscan.io/address/0xc633A4acD4581B6d619f991d29Fb25f1e6d621Da" target="_blank">CeloScan Wallet</a>
-          </span>
+          <span>4. Verified Celo Mainnet Execution & Proof Timeline</span>
+          <span class="subtitle">Real transactions executed during hackathon window · Dec 2026</span>
         </h2>
         <div class="log-list" id="auditList"></div>
       </div>
@@ -279,15 +404,16 @@
         ]);
 
         const cards = [
-          { symbol: "CELO", val: formatBigInt(BigInt(celoHex), 18) },
+          { symbol: "CELO", val: formatBigInt(BigInt(celoHex), 18), hl: true },
           ...TOKENS.map((t, i) => ({
             symbol: t.symbol,
             val: formatBigInt(BigInt(tokenHexes[i] === "0x" ? 0 : tokenHexes[i]), t.decimals),
+            hl: t.symbol === "USD₮",
           })),
         ];
 
         row.innerHTML = cards.map(c => `
-          <div class="stat">
+          <div class="stat ${c.hl ? "highlight" : ""}">
             <div class="label">${c.symbol}</div>
             <div class="val">${c.val}</div>
           </div>
@@ -295,7 +421,7 @@
 
         const ownerAddr = ownerHex.length >= 66 ? "0x" + ownerHex.slice(-40) : "";
         document.getElementById("agentIdentity").innerHTML =
-          `Agent #10257 (<a href="https://8004scan.io/agents/celo/10257" target="_blank">View on 8004scan</a>)` +
+          `Agent #10257 (<a href="https://8004scan.io/agents/celo/10257" target="_blank">View on 8004scan ↗</a>)` +
           (ownerAddr ? ` · Owner: ${ownerAddr.slice(0, 8)}...${ownerAddr.slice(-4)}` : "");
       } catch (e) {
         row.innerHTML = `<div class="subtitle">RPC error: ${e.message}</div>`;
@@ -311,7 +437,6 @@
       const clean = (hexInput || "").toLowerCase().replace(/^0x/, "");
       const idx = clean.lastIndexOf(ERC_8021_MARKER);
       if (idx === -1) return null;
-      // Schema 0 format: <codes utf8><1-byte len><0x00 schema><16-byte marker>
       const schemaByte = clean.slice(idx - 2, idx);
       const lenByte = parseInt(clean.slice(idx - 4, idx - 2), 16);
       const textHex = clean.slice(idx - 4 - lenByte * 2, idx - 4);
@@ -329,7 +454,7 @@
         const tx = await rpc("eth_getTransactionByHash", [hash]);
         if (!tx) throw new Error("Transaction not found on Celo Mainnet");
         const parsed = decodeErc8021(tx.input);
-        box.innerHTML = `<strong>From:</strong> ${tx.from}<br/><strong>To:</strong> ${tx.to}<br/><strong>ERC-8021 Decoded:</strong> ${parsed ? `[${parsed.codes.join(", ")}] (schema ${parsed.schema})` : "No ERC-8021 suffix found (or inner UserOp calldata)"}<br/><a href="https://celoscan.io/tx/${hash}" target="_blank">Inspect on CeloScan ↗</a>`;
+        box.innerHTML = `<strong>From:</strong> ${tx.from}<br/><strong>To:</strong> ${tx.to}<br/><strong>ERC-8021 Verified:</strong> ${parsed ? `<span style="color:var(--accent);">[${parsed.codes.join(", ")}]</span> (schema ${parsed.schema})` : "No ERC-8021 suffix found"}<br/><a href="https://celoscan.io/tx/${hash}" target="_blank">Inspect on CeloScan ↗</a>`;
       } catch (e) {
         box.textContent = "Error: " + e.message;
       }
@@ -364,6 +489,7 @@
     `).join("");
 
     loadOnchainState();
+    verifyTx();
   </script>
 </body>
 </html>
