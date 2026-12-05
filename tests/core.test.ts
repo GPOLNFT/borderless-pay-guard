@@ -136,6 +136,7 @@ test("executeGuardedPayout enforces self-guard, zero-delta abort, and swap+trans
   const makeMockDeps = (buyAfter: bigint) => ({
     getAdmin: () => ({ account, signer: {} as never, privateKey: ("0x" + "33".repeat(32)) as Hex }),
     readStateFn: () => ({ auditLog: [] }),
+    appendAuditFn: () => {},
     loadSession: () => ({} as never),
     createClient: () =>
       ({
@@ -262,6 +263,7 @@ test("runPolicyBreachDemo throws if an unauthorized call unexpectedly succeeds",
   await assert.rejects(
     runPolicyBreachDemo({
       loadSession: () => ({} as never),
+      appendAuditFn: () => {},
       createClient: () => ({ execute: async () => ({ status: "CONFIRMED" }) }) as never,
     }),
     /Unexpectedly succeeded/i,
@@ -270,6 +272,7 @@ test("runPolicyBreachDemo throws if an unauthorized call unexpectedly succeeds",
   const revertedHash = ("0x" + "cc".repeat(32)) as Hex;
   const reverted = await runPolicyBreachDemo({
     loadSession: () => ({} as never),
+    appendAuditFn: () => {},
     createClient: () =>
       ({
         execute: async () => ({ status: "REVERTED", transactionHash: revertedHash }),
@@ -280,6 +283,7 @@ test("runPolicyBreachDemo throws if an unauthorized call unexpectedly succeeds",
 
   const blocked = await runPolicyBreachDemo({
     loadSession: () => ({} as never),
+    appendAuditFn: () => {},
     createClient: () =>
       ({
         execute: async () => {

@@ -138,6 +138,7 @@ export interface GuardedPayoutDeps {
   verifyAttribution?: typeof verifyTxAttribution;
   getAdmin?: typeof requireAdminWallet;
   readStateFn?: typeof readState;
+  appendAuditFn?: typeof appendAudit;
 }
 
 function assertAllowedRecipient(recipient: Address, selfAddress: Address): void {
@@ -180,6 +181,7 @@ export async function executeGuardedPayout(
   const pub = (deps.getPublicClient ?? getCeloPublicClient)();
   const verifyAttr = deps.verifyAttribution ?? verifyTxAttribution;
   const appState = (deps.readStateFn ?? readState)();
+  const logAudit = deps.appendAuditFn ?? appendAudit;
 
   const buyDecimals = await getTokenDecimals(buyToken.address, buyToken.decimals);
   const usdtNeeded = parseUnits(params.usdtAmount, TOKENS.USDT.decimals);
@@ -354,7 +356,7 @@ export async function executeGuardedPayout(
   const localSentDisplay = formatUnits(amountToSend, buyDecimals);
   const rampUrl = buildRipioRampUrl(buyToken, recipient, localSentDisplay);
 
-  appendAudit({
+  logAudit({
     action: "payout_executed",
     status: "success",
     summary: `${params.memo ?? "Contractor payout"}: ${params.usdtAmount} USD₮ -> ${localSentDisplay} ${buyToken.symbol} to ${recipient.slice(0, 10)}...`,
@@ -399,10 +401,15 @@ export async function executeBatchPayout(
 }
 
 export async function runPolicyBreachDemo(
-  deps: { loadSession?: typeof loadActiveSession; createClient?: typeof createAltanaClient } = {},
+  deps: {
+    loadSession?: typeof loadActiveSession;
+    createClient?: typeof createAltanaClient;
+    appendAuditFn?: typeof appendAudit;
+  } = {},
 ) {
   const session = (deps.loadSession ?? loadActiveSession)();
   const client = (deps.createClient ?? createAltanaClient)();
+  const logAudit = deps.appendAuditFn ?? appendAudit;
 
   // Attempt a call to an UNLISTED contract (0x000...dead) with value — must be blocked by Altana session allowlist!
   const disallowedTarget = "0x000000000000000000000000000000000000dEaD" as Address;
@@ -440,7 +447,7 @@ export async function runPolicyBreachDemo(
     throw new Error("Unexpectedly succeeded — session guard should have blocked this call.");
   }
 
-  appendAudit({
+  logAudit({
     action: "policy_breach_blocked",
     status: "blocked",
     summary: `Altana Session Key blocked unauthorized call to ${disallowedTarget}`,

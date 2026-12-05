@@ -6,7 +6,7 @@
 
 - **Named User:** *Atlas Studio* — a small digital product agency paying international contractors in Brazil (`wBRL`), Argentina (`wARS`), Mexico (`wMXN`), Colombia (`wCOP`), Nigeria (`cNGN`), and Indonesia (`IDRX`).
 - **Problem Solved:** Treasury owners want autonomous payouts without exposing their main wallet keys or risking unlimited drains. Traditional multisigs are slow; raw hot wallets have zero on-chain spend caps.
-- **Atlas Studio Walkthrough & Impact:** On Friday payroll, Atlas Studio's founder grants a `3.5 USD₮/week` Altana session key once (`0xa2a4...4c7f`), then triggers contractor payouts in **~10 seconds** at **<$0.01 Celo gas** per transfer and **$0 LLM API cost** — replacing ~15–20 minutes of manual DEX/bridge quoting, token approvals, and hot-key transfers per contractor. Both the `wBRL` (`0xa16f...e7f7`) and `wARS` (`0x3b61...e45c`) payouts executed under that single scoped key before the founder halted it in one transaction (`0x2cd2...85c7`).
+- **Atlas Studio Walkthrough & Impact:** On Friday payroll, Atlas Studio's founder grants a `3.5 USD₮/week` Altana session key once (`0xa2a4...4c7f` / `0x0584...c451`), then triggers contractor payouts in **~10 seconds** at **<$0.01 Celo gas** per transfer and **$0 LLM API cost** — replacing ~15–20 minutes of manual DEX/bridge quoting, token approvals, and hot-key transfers per contractor. Four live payouts (`wBRL` and `wARS`) settled to two independent contractor wallets (`0xcef6...c1ebc` and `0xFA0B...FAC0`) before one-click session revokes (`0x2cd2...85c7`, `0xcd73...a39c`).
 - **How BorderlessPay Guard Solves It:**
   1. **Track 4 (Altana Smart Agentic Wallets):** The owner grants a time-bounded **Session Key** with a weekly/daily `USD₮` spend cap, per-corridor token caps, and a strict contract allowlist (`USD₮.approve`, Textile `LimitOrderReactor`, and approved local stablecoin `transfer` calls). App-side pre-checks plus on-chain Altana permissions ensure any out-of-policy call (e.g., `0x...dEaD`, unexpected swap target, or over-cap spend) is rejected/reverted, and one `revokeSession` transaction halts the agent immediately.
   2. **Track 1 (Textile FX Stablecoin Corridors):** The agent fetches live RFQ v2 quotes on Celo mainnet (wallet-signed via EIP-712 `TakerControl` when keyless), verifies `swap.to == LimitOrderReactor`, executes the `USD₮` → local stablecoin swap inside the session key, verifies the on-chain balance delta (aborting if `<= 0`), records ERC-8021 attribution on **both** swap and transfer TXs, and transfers local stablecoins to external contractors (plus generates Ripio ramp links where supported).
@@ -88,19 +88,19 @@ npm run dev
 - **Agent Wallet (Altana Smart Wallet & EOA):** `0xc633A4acD4581B6d619f991d29Fb25f1e6d621Da` ([CeloScan](https://celoscan.io/address/0xc633A4acD4581B6d619f991d29Fb25f1e6d621Da) · [Altana Explorer](https://explorer.altana.network/))
 - **ERC-8004 Agent Identity:** Agent `#10257` ([8004scan](https://8004scan.io/agents/celo/10257) · Mint TX: `0x09742ed4919b041733a15a49c954d009d59f6a6b8b6703b186496ead785ab59d`)
 - **Attribution Tag (ERC-8021):** `celo_6c45c5df7df6` (decoded on-chain as `["altana", "borderless_pay_guard", "celo_6c45c5df7df6"]` across every swap and transfer TX below)
-- **Altana KeyStore-Registered Session Grant (`3.5 USD₮/week` cap, allowlist, 48h expiry):** `0xa2a4da30b57a190f4ec7accbd64f8b392163d00414904728aa532722a15d4c7f`
-- **Corridor Payout #1 (`USD₮ -> wBRL`, Brazil):**
-  - Textile FX Swap TXs (`1.5 + 1.05 USD₮ -> 13.860413725028815032 wBRL`): `0x7a2403c5930294651d9aa350c7a5b7fdbaebf1c5f32c5b1051d486295cbdcfaf` & `0xfc67c9cdbe9362cb987fce3deaf80adff63cdffc5031cb52b3c3dad5d407b957`
-  - External Recipient Transfer (`13.860413725028815032 wBRL` -> `0xcef6fb52a38dad35f4b6ba4f9062a62cc16c1ebc`): `0xa16fa5d6c54e6314e45a5aad6e6813bdb67740191cd3765ac6a4bd1534d3e7f7`
-- **Corridor Payout #2 (`1.2 USD₮ -> wARS`, Argentina):**
-  - Textile FX Swap TX: `0xf0b338763ebdacace7ee7af20fbc0c03e1b4fa9812f4280ad58f61d1b653ac55`
-  - External Recipient Transfer (`2096.095419293859488206 wARS` -> `0xcef6fb52a38dad35f4b6ba4f9062a62cc16c1ebc`): `0x3b6199cf5c8b6811e9b79da57eaec9dbbb252e40217d7258f91e5b8eaa18e45c`
-- **Policy Breach Guard Demo:** Session key attempted an unauthorized call to `0x000000000000000000000000000000000000dEaD` and was blocked on-chain (`"This session key is not allowed to make this call"`).
-- **One-Click Session Revoke TX:** `0x2cd234a4865cb36d45a719c5c906e59b3f15923f729c3a9ce09affdf817a85c7`
+- **Altana KeyStore-Registered Session #1 (`3.5 USD₮/week` cap, allowlist, 48h expiry):** `0xa2a4da30b57a190f4ec7accbd64f8b392163d00414904728aa532722a15d4c7f` (Revoked: `0x2cd234a4865cb36d45a719c5c906e59b3f15923f729c3a9ce09affdf817a85c7`)
+- **Recipient #1 (`0xcef6fb52a38dad35f4b6ba4f9062a62cc16c1ebc`):**
+  - **Payout #1 (`USD₮ -> wBRL`, Brazil):** Swaps `0x7a2403c5930294651d9aa350c7a5b7fdbaebf1c5f32c5b1051d486295cbdcfaf` & `0xfc67c9cdbe9362cb987fce3deaf80adff63cdffc5031cb52b3c3dad5d407b957` → Transfer (`13.860413725028815032 wBRL`): `0xa16fa5d6c54e6314e45a5aad6e6813bdb67740191cd3765ac6a4bd1534d3e7f7`
+  - **Payout #2 (`1.2 USD₮ -> wARS`, Argentina):** Swap `0xf0b338763ebdacace7ee7af20fbc0c03e1b4fa9812f4280ad58f61d1b653ac55` → Transfer (`2096.095419293859488206 wARS`): `0x3b6199cf5c8b6811e9b79da57eaec9dbbb252e40217d7258f91e5b8eaa18e45c`
+- **Altana KeyStore-Registered Session #2 (`3.5 USD₮/week` cap, allowlist, 48h expiry):** `0x0584c203fd6183409ddb3113859e32cf3d9e5df5bff52616a85d971d66f0c451` (`accountHasKey: true`, `keyStoreIsValid: true` verified via `npm run keystore:verify` before revoke)
+- **Recipient #2 — Independent External Wallet (`0xFA0Bdb05348eaA61E79d3D08B32095287dF1FAC0`):**
+  - **Payout #3 (`1.5 USD₮ -> wBRL`, Brazil):** Swap `0x3bbabd5489e042a0cdbdf0d2a5624194f19a11a8fa7227da9ec219a95ad16dc5` → Transfer (`7.966780994351137967 wBRL`): `0x861d6c43118bf064c34c4140a8b0d3164ddc6c2f78f9bb84bb2b4749a98e50c2` (Textile `filled`)
+  - **Payout #4 (`1.5 USD₮ -> wARS`, Argentina):** Swap `0x682e42a14763de6065c72063e239a7673791223f423850ae6c1e0ad04d045f79` → Transfer (`2639.695916808358591459 wARS`): `0xda761fa70a0d25133758961020d557b9b34f8322ac2a5f8902545c32eb0aec41` (Textile `filled`)
+- **Policy Breach Guard Demo:** Session key attempted unauthorized calls to `0x000000000000000000000000000000000000dEaD` and was blocked on-chain (`"This session key is not allowed to make this call"`).
+- **Session #2 Revoke TX:** `0xcd73dfa369bd702291c803672c72b0136ce718aca7e0b32c54ed6afdd3efa39c`
 - **On-Chain KeyStore & EIP-7702 Verification (`npm run keystore:verify`):**
   - `smartAccountCodePresent: true` on `0xc633A4acD4581B6d619f991d29Fb25f1e6d621Da` (`getKeys` lists `isSuperAdmin: true` root key)
-  - `KeyStore.getKeys` contains `0x253c1db28aee0e87d3a470e91fa119caad86b05267497a119a497d3256eec722` (`isValidKey: true`)
-  - Revoked session key (`keyId: 0x6dedfc673f3ea8a3b55e7d29bdc5c063f14ff07113deb766df159b22d37e1c42`): `accountHasKey: false`, `keyStoreIsValid: false`
+  - Session #2 (`keyId: 0x4cb362e34ec7b3d26feb5bd01c0dc5ba84a32b64e89dbf04f1353f177e93c715`): verified `accountHasKey: true` / `keyStoreIsValid: true` while active, then `accountHasKey: false` / `keyStoreIsValid: false` after `0xcd73...a39c` revoke
 - **Altana SDK Product Review Issue:** [#188 on `altananetwork/altana-sdk`](https://github.com/altananetwork/altana-sdk/issues/188)
 
 ## Verification

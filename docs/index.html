@@ -186,9 +186,9 @@
         <div class="kpi-s">Brazil & Argentina Contractor Payroll</div>
       </div>
       <div class="kpi">
-        <div class="kpi-k">On-Chain Guardrail</div>
-        <div class="kpi-v">Altana Session Key</div>
-        <div class="kpi-s">3.5 USD₮/wk Cap · 1-TX Revoked</div>
+        <div class="kpi-k">Verified Traffic</div>
+        <div class="kpi-v">2 Recipients</div>
+        <div class="kpi-s">4 Payouts · wBRL & wARS Corridors</div>
       </div>
       <div class="kpi">
         <div class="kpi-k">Stablecoin FX Rail</div>
@@ -216,7 +216,7 @@
       <div class="flow-step">
         <div class="flow-num">Step 3 · Swap & Pay</div>
         <div class="flow-title">External Payout</div>
-        <div class="flow-desc">Swaps USD₮ → wBRL/wARS and pays contractor 0xcef6...c1ebc.</div>
+        <div class="flow-desc">Swaps USD₮ → wBRL/wARS and pays 0xcef6...c1ebc & 0xFA0B...FAC0.</div>
       </div>
       <div class="flow-step">
         <div class="flow-num">Step 4 · Kill Switch</div>
@@ -242,7 +242,7 @@
           </div>
           <div>
             <label>Altana Session Key Status</label>
-            <div style="padding-top:10px;"><span class="pill revoked">REVOKED ON-CHAIN (TX 0x2cd2...85c7)</span></div>
+            <div style="padding-top:10px;"><span class="pill revoked">REVOKED ON-CHAIN (TX 0xcd73...a39c)</span></div>
           </div>
         </div>
         <div class="stat-row" id="balancesRow"></div>
@@ -255,11 +255,12 @@
         </h2>
         <div class="subtitle">Read any Celo Mainnet transaction from <code>forno.celo.org</code> and decode its ERC-8021 calldata suffix.</div>
         <label>Celo Mainnet Transaction Hash</label>
-        <input id="txInput" value="0x3b6199cf5c8b6811e9b79da57eaec9dbbb252e40217d7258f91e5b8eaa18e45c" />
+        <input id="txInput" value="0xda761fa70a0d25133758961020d557b9b34f8322ac2a5f8902545c32eb0aec41" />
         <div class="btns">
           <button class="btn-primary" onclick="verifyTx()">Verify ERC-8021 Tag Live</button>
-          <button class="btn-secondary" onclick="setTx('0xa16fa5d6c54e6314e45a5aad6e6813bdb67740191cd3765ac6a4bd1534d3e7f7')">wBRL Payout</button>
-          <button class="btn-secondary" onclick="setTx('0xf0b338763ebdacace7ee7af20fbc0c03e1b4fa9812f4280ad58f61d1b653ac55')">wARS Swap</button>
+          <button class="btn-secondary" onclick="setTx('0x861d6c43118bf064c34c4140a8b0d3164ddc6c2f78f9bb84bb2b4749a98e50c2')">wBRL #2 (0xFA0B)</button>
+          <button class="btn-secondary" onclick="setTx('0xda761fa70a0d25133758961020d557b9b34f8322ac2a5f8902545c32eb0aec41')">wARS #2 (0xFA0B)</button>
+          <button class="btn-secondary" onclick="setTx('0x3b6199cf5c8b6811e9b79da57eaec9dbbb252e40217d7258f91e5b8eaa18e45c')">wARS #1 (0xcef6)</button>
         </div>
         <div id="txResult" class="toast" style="display:none;"></div>
       </div>
@@ -332,7 +333,40 @@
     const VERIFIED_AUDIT = [
       {
         action: "session_revoke", status: "success",
-        summary: "Revoked Altana session key on Celo mainnet (one-tx kill switch)",
+        summary: "Revoked Altana Session #2 on Celo mainnet (one-tx kill switch)",
+        txHash: "0xcd73dfa369bd702291c803672c72b0136ce718aca7e0b32c54ed6afdd3efa39c",
+        timestamp: "2026-12-05T14:50:05Z"
+      },
+      {
+        action: "policy_breach_blocked", status: "blocked",
+        summary: "Altana Session #2 blocked unauthorized call to 0x0000...dEaD (\"This session key is not allowed to make this call\")",
+        timestamp: "2026-12-05T14:49:44Z"
+      },
+      {
+        action: "payout_executed", status: "success",
+        summary: "Atlas Studio - Argentina Contractor #2: 1.5 USD₮ -> 2639.6959 wARS to 0xFA0Bdb05...FAC0",
+        swapTxHash: "0x682e42a14763de6065c72063e239a7673791223f423850ae6c1e0ad04d045f79",
+        txHash: "0xda761fa70a0d25133758961020d557b9b34f8322ac2a5f8902545c32eb0aec41",
+        codes: ["altana", "borderless_pay_guard", "celo_6c45c5df7df6"],
+        timestamp: "2026-12-05T14:49:35Z"
+      },
+      {
+        action: "payout_executed", status: "success",
+        summary: "Atlas Studio - Brazil Contractor #2: 1.5 USD₮ -> 7.9668 wBRL to 0xFA0Bdb05...FAC0",
+        swapTxHash: "0x3bbabd5489e042a0cdbdf0d2a5624194f19a11a8fa7227da9ec219a95ad16dc5",
+        txHash: "0x861d6c43118bf064c34c4140a8b0d3164ddc6c2f78f9bb84bb2b4749a98e50c2",
+        codes: ["altana", "borderless_pay_guard", "celo_6c45c5df7df6"],
+        timestamp: "2026-12-05T14:48:58Z"
+      },
+      {
+        action: "session_grant", status: "success",
+        summary: "Granted KeyStore-registered Altana Session #2 (3.5 USD₮/week cap, allowlist, 48h expiry)",
+        txHash: "0x0584c203fd6183409ddb3113859e32cf3d9e5df5bff52616a85d971d66f0c451",
+        timestamp: "2026-12-05T14:47:20Z"
+      },
+      {
+        action: "session_revoke", status: "success",
+        summary: "Revoked Altana Session #1 on Celo mainnet (one-tx kill switch)",
         txHash: "0x2cd234a4865cb36d45a719c5c906e59b3f15923f729c3a9ce09affdf817a85c7",
         timestamp: "2026-12-04T23:34:42Z"
       },
