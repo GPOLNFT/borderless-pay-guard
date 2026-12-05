@@ -16,6 +16,7 @@ import {
 
 const PORT = Number(process.env.PORT ?? 3420);
 const INDEX_HTML_PATH = resolve(process.cwd(), "public", "index.html");
+const LOGO_JPG_PATH = resolve(process.cwd(), "public", "logo.jpg");
 
 function sendJson(res: ServerResponse, statusCode: number, payload: unknown): void {
   res.writeHead(statusCode, { "Content-Type": "application/json; charset=utf-8" });
@@ -40,6 +41,13 @@ const server = createServer(async (req, res) => {
       const html = readFileSync(INDEX_HTML_PATH, "utf8");
       res.writeHead(200, { "Content-Type": "text/html; charset=utf-8" });
       res.end(html);
+      return;
+    }
+
+    if (req.method === "GET" && url.pathname === "/logo.jpg") {
+      const img = readFileSync(LOGO_JPG_PATH);
+      res.writeHead(200, { "Content-Type": "image/jpeg" });
+      res.end(img);
       return;
     }
 
