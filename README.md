@@ -61,6 +61,7 @@ npm run dev
   - External Recipient Transfer (`2096.095419293859488206 wARS` -> `0xcef6fb52a38dad35f4b6ba4f9062a62cc16c1ebc`): `0x3b6199cf5c8b6811e9b79da57eaec9dbbb252e40217d7258f91e5b8eaa18e45c`
 - **Policy Breach Guard Demo:** Session key attempted an unauthorized call to `0x000000000000000000000000000000000000dEaD` and was blocked on-chain (`"This session key is not allowed to make this call"`).
 - **One-Click Session Revoke TX:** `0x2cd234a4865cb36d45a719c5c906e59b3f15923f729c3a9ce09affdf817a85c7`
+- **Altana SDK Product Review Issue:** [#188 on `altananetwork/altana-sdk`](https://github.com/altananetwork/altana-sdk/issues/188)
 
 ## Verification
 
