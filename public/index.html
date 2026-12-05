@@ -302,7 +302,8 @@
             </div>
             <div class="subtitle">
               ${item.timestamp}
-              ${item.txHash ? ` · <a href="https://celoscan.io/tx/${item.txHash}" target="_blank">CeloScan TX ↗</a>` : ""}
+              ${item.details?.swapTxHash ? ` · <a href="https://celoscan.io/tx/${item.details.swapTxHash}" target="_blank">Swap TX ↗</a>` : ""}
+              ${item.txHash ? ` · <a href="https://celoscan.io/tx/${item.txHash}" target="_blank">${item.details?.swapTxHash ? "Transfer TX ↗" : "CeloScan TX ↗"}</a>` : ""}
               ${item.attributionCodes ? ` · ERC-8021: [${item.attributionCodes.join(", ")}]` : ""}
             </div>
           </div>
@@ -348,7 +349,7 @@
       showToast("payoutToast", "Executing guarded Textile FX swap + external payout...");
       try {
         const res = await api("/api/payout", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ corridor: document.getElementById("corridor").value, usdtAmount: document.getElementById("usdtAmount").value, recipient: document.getElementById("recipient").value.trim(), memo: document.getElementById("memo").value.trim() }) });
-        showToast("payoutToast", `Payout succeeded!\nSwap+Transfer TX: ${res.txHash}\nSent: ${res.localSentDisplay} ${res.corridor}`);
+        showToast("payoutToast", `Payout succeeded!\nSwap TX: ${res.swapTxHash}\nTransfer TX: ${res.txHash}\nSent: ${res.localSentDisplay} ${res.corridor}`);
         refreshStatus();
       } catch (e) { showToast("payoutToast", "Blocked/Error: " + e.message, true); }
     }

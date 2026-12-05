@@ -58,7 +58,7 @@ async function main() {
     }
 
     case "session:grant": {
-      const cap = getFlag(args, "cap", "5")!;
+      const cap = getFlag(args, "cap", "3.5")!;
       const period = (getFlag(args, "period", "week") ?? "week") as "day" | "week" | "month";
       const hours = Number(getFlag(args, "hours", "48"));
       const res = await grantScopedSession({ spendCapUsdt: cap, period, expiryHours: hours });
@@ -109,9 +109,10 @@ async function main() {
     case "transfer": {
       const corridor = getFlag(args, "corridor", "wBRL")!;
       const to = getFlag(args, "to");
+      const amount = getFlag(args, "amount");
       const memo = getFlag(args, "memo", "Atlas Studio Corridor Disbursement");
       if (!to) throw new Error("Missing --to 0xRecipientAddress");
-      const res = await transferCorridorBalance({ corridor, recipient: to, memo });
+      const res = await transferCorridorBalance({ corridor, recipient: to, amount, memo });
       console.log(JSON.stringify(res, null, 2));
       break;
     }

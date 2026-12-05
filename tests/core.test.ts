@@ -41,9 +41,9 @@ test("Corridor resolution and Ripio ramp URL builder", () => {
 });
 
 test("Altana default session permissions scope contracts and USD₮ + corridor caps", () => {
-  const perms = buildDefaultPermissions("5", "week");
+  const perms = buildDefaultPermissions("3.5", "week");
   assert.ok(perms.calls.length >= 8);
-  assert.equal(perms.spend[0].limit, 5_000_000n);
+  assert.equal(perms.spend[0].limit, 3_500_000n);
   assert.equal(perms.spend[0].period, "week");
   assert.ok(perms.spend.some((s) => s.token === TOKENS.wBRL.address));
 });
@@ -135,6 +135,7 @@ test("executeGuardedPayout enforces self-guard, zero-delta abort, and swap+trans
   let wbrlReadCount = 0;
   const makeMockDeps = (buyAfter: bigint) => ({
     getAdmin: () => ({ account, signer: {} as never, privateKey: ("0x" + "33".repeat(32)) as Hex }),
+    readStateFn: () => ({ auditLog: [] }),
     loadSession: () => ({} as never),
     createClient: () =>
       ({
@@ -209,6 +210,52 @@ test("executeGuardedPayout enforces self-guard, zero-delta abort, and swap+trans
   assert.equal(res.txHash, fakeTransferHash);
   assert.deepEqual(res.swapAttributionCodes, ["altana", APP_CODE, DEFAULT_ATTRIBUTION_TAG]);
   assert.deepEqual(res.attributionCodes, ["altana", APP_CODE, DEFAULT_ATTRIBUTION_TAG]);
+  // 4. App-side cap pre-check rejects amount above active session cap
+  const cappedDeps = makeMockDeps(6_500_000_000_000_000_000n);
+  cappedDeps.readStateFn = () => ({
+    auditLog: [],
+    activeSession: {
+      publicKey: "0x0411" as Hex,
+      sessionJson: "{}",
+      spendCapUsdt: "3.5",
+      period: "week",
+      expiresAt: Math.floor(Date.now() / 1000) + 3600,
+      allowlistedTargets: [],
+      grantTxHash: fakeSwapHash,
+      createdAt: new Date().toISOString(),
+    },
+  });
+  await assert.rejects(
+    executeGuardedPayout(
+      { corridor: "wBRL", usdtAmount: "4.0", recipient: externalRecipient },
+      cappedDeps,
+    ),
+    /exceeds active session cap/i,
+  );
+
+  // 5. App-side reactor guard rejects unexpected swap.to contract
+  const unsafeDeps = makeMockDeps(6_500_000_000_000_000_000n);
+  unsafeDeps.requestQuote = async () => ({
+    rfqId: "rfq_bad",
+    claimToken: "claim_bad",
+    quote: {
+      takerPays: "1200000",
+      buyAmount: "6500000000000000000",
+      feeAmount: "200",
+      spender: "0xa9AA0a64769cBed4d3B1Ceb4Df01CdE915C235b3" as Address,
+      expiresAt: new Date(Date.now() + 60_000).toISOString(),
+    },
+    transactions: {
+      swap: { to: "0x000000000000000000000000000000000000dEaD" as Address, data: "0xabcd" as Hex },
+    },
+  });
+  await assert.rejects(
+    executeGuardedPayout(
+      { corridor: "wBRL", usdtAmount: "1.2", recipient: externalRecipient },
+      unsafeDeps,
+    ),
+    /unsafe swap target/i,
+  );
 });
 
 test("runPolicyBreachDemo throws if an unauthorized call unexpectedly succeeds", async () => {
@@ -219,6 +266,17 @@ test("runPolicyBreachDemo throws if an unauthorized call unexpectedly succeeds",
     }),
     /Unexpectedly succeeded/i,
   );
+
+  const revertedHash = ("0x" + "cc".repeat(32)) as Hex;
+  const reverted = await runPolicyBreachDemo({
+    loadSession: () => ({} as never),
+    createClient: () =>
+      ({
+        execute: async () => ({ status: "REVERTED", transactionHash: revertedHash }),
+      }) as never,
+  });
+  assert.equal(reverted?.blocked, true);
+  assert.equal(reverted?.txHash, revertedHash);
 
   const blocked = await runPolicyBreachDemo({
     loadSession: () => ({} as never),

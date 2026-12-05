@@ -344,6 +344,7 @@
       {
         action: "payout_executed", status: "success",
         summary: "Atlas Studio - Argentina Contractor Payout #2: 1.2 USD₮ -> 2096.0954 wARS to 0xcef6fb52...c1ebc",
+        swapTxHash: "0xf0b338763ebdacace7ee7af20fbc0c03e1b4fa9812f4280ad58f61d1b653ac55",
         txHash: "0x3b6199cf5c8b6811e9b79da57eaec9dbbb252e40217d7258f91e5b8eaa18e45c",
         codes: ["altana", "borderless_pay_guard", "celo_6c45c5df7df6"],
         timestamp: "2026-12-04T23:34:09Z"
@@ -351,6 +352,7 @@
       {
         action: "payout_executed", status: "success",
         summary: "Atlas Studio - Brazil Contractor Payout #1: 13.8604 wBRL to 0xcef6fb52...c1ebc",
+        swapTxHash: "0x7a2403c5930294651d9aa350c7a5b7fdbaebf1c5f32c5b1051d486295cbdcfaf",
         txHash: "0xa16fa5d6c54e6314e45a5aad6e6813bdb67740191cd3765ac6a4bd1534d3e7f7",
         codes: ["altana", "borderless_pay_guard", "celo_6c45c5df7df6"],
         timestamp: "2026-12-04T23:33:49Z"
@@ -479,7 +481,8 @@
         </div>
         <div class="subtitle">
           ${item.timestamp}
-          ${item.txHash ? ` · <a href="https://celoscan.io/tx/${item.txHash}" target="_blank">CeloScan TX ↗</a>` : ""}
+          ${item.swapTxHash ? ` · <a href="https://celoscan.io/tx/${item.swapTxHash}" target="_blank">Swap TX ↗</a>` : ""}
+          ${item.txHash ? ` · <a href="https://celoscan.io/tx/${item.txHash}" target="_blank">${item.swapTxHash ? "Transfer TX ↗" : "CeloScan TX ↗"}</a>` : ""}
           ${item.codes ? ` · ERC-8021: [${item.codes.join(", ")}]` : ""}
         </div>
       </div>

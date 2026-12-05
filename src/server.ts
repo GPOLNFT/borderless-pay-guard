@@ -15,8 +15,18 @@ import {
 } from "./agent.js";
 
 const PORT = Number(process.env.PORT ?? 3420);
+const HOST = process.env.HOST?.trim() || "127.0.0.1";
+const ADMIN_TOKEN = process.env.ADMIN_TOKEN?.trim() || "";
 const INDEX_HTML_PATH = resolve(process.cwd(), "public", "index.html");
 const LOGO_JPG_PATH = resolve(process.cwd(), "public", "logo.jpg");
+
+function isAuthorized(req: IncomingMessage): boolean {
+  if (!ADMIN_TOKEN) return true;
+  const auth = req.headers.authorization;
+  if (auth === `Bearer ${ADMIN_TOKEN}`) return true;
+  if (req.headers["x-admin-token"] === ADMIN_TOKEN) return true;
+  return false;
+}
 
 function sendJson(res: ServerResponse, statusCode: number, payload: unknown): void {
   res.writeHead(statusCode, { "Content-Type": "application/json; charset=utf-8" });
@@ -57,6 +67,11 @@ const server = createServer(async (req, res) => {
       return;
     }
 
+    if (req.method === "POST" && url.pathname.startsWith("/api/") && !isAuthorized(req)) {
+      sendJson(res, 401, { error: "Unauthorized: missing or invalid ADMIN_TOKEN" });
+      return;
+    }
+
     if (req.method === "POST" && url.pathname === "/api/quote") {
       const body = await readJsonBody(req);
       const token = resolveCorridorToken(String(body.corridor ?? "wBRL"));
@@ -68,7 +83,7 @@ const server = createServer(async (req, res) => {
     if (req.method === "POST" && url.pathname === "/api/session/grant") {
       const body = await readJsonBody(req);
       const result = await grantScopedSession({
-        spendCapUsdt: String(body.spendCapUsdt ?? "5"),
+        spendCapUsdt: String(body.spendCapUsdt ?? "3.5"),
         period: (String(body.period ?? "week") as "day" | "week" | "month"),
         expiryHours: Number(body.expiryHours ?? 48),
       });
@@ -113,6 +128,6 @@ const server = createServer(async (req, res) => {
   }
 });
 
-server.listen(PORT, () => {
-  console.log(`BorderlessPay Guard console running at http://localhost:${PORT}`);
+server.listen(PORT, HOST, () => {
+  console.log(`BorderlessPay Guard console running at http://${HOST}:${PORT}`);
 });

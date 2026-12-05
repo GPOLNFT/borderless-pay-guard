@@ -222,7 +222,9 @@ export async function reportSwapToTextile(params: {
     });
     return { status: status?.status ?? "submitted", raw: status };
   } catch (err) {
-    // Reporting is advisory once tx is mined onchain; never fail the confirmed payout.
-    return { status: "submit_warning", raw: err instanceof Error ? err.message : String(err) };
+    // Reporting is advisory once tx is mined onchain; log warning instead of failing settled payout.
+    const message = err instanceof Error ? err.message : String(err);
+    console.warn(`[Textile FX] Fill report warning for ${params.rfqId}: ${message}`);
+    return { status: "submit_warning", raw: message };
   }
 }

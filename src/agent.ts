@@ -14,6 +14,7 @@ import {
   CORRIDOR_KEYS,
   DEFAULT_ATTRIBUTION_TAG,
   resolveCorridorToken,
+  TEXTILE_LIMIT_ORDER_REACTOR,
   TOKENS,
 } from "./config.js";
 import {
@@ -136,6 +137,7 @@ export interface GuardedPayoutDeps {
   reportSwap?: typeof reportSwapToTextile;
   verifyAttribution?: typeof verifyTxAttribution;
   getAdmin?: typeof requireAdminWallet;
+  readStateFn?: typeof readState;
 }
 
 function assertAllowedRecipient(recipient: Address, selfAddress: Address): void {
@@ -177,9 +179,23 @@ export async function executeGuardedPayout(
   const client = (deps.createClient ?? createAltanaClient)();
   const pub = (deps.getPublicClient ?? getCeloPublicClient)();
   const verifyAttr = deps.verifyAttribution ?? verifyTxAttribution;
+  const appState = (deps.readStateFn ?? readState)();
 
   const buyDecimals = await getTokenDecimals(buyToken.address, buyToken.decimals);
   const usdtNeeded = parseUnits(params.usdtAmount, TOKENS.USDT.decimals);
+  if (usdtNeeded <= 0n) {
+    throw new Error(`Invalid payout amount: "${params.usdtAmount}" USD₮ must be > 0.`);
+  }
+
+  // App-side cap pre-check (mirrors on-chain Altana SpendPermission before any quote/broadcast)
+  if (appState.activeSession && !appState.activeSession.revokedAt) {
+    const capUnits = parseUnits(appState.activeSession.spendCapUsdt, TOKENS.USDT.decimals);
+    if (usdtNeeded > capUnits) {
+      throw new Error(
+        `Policy guard: requested ${params.usdtAmount} USD₮ exceeds active session cap (${appState.activeSession.spendCapUsdt} USD₮ / ${appState.activeSession.period}).`,
+      );
+    }
+  }
   const [usdtBalance, buyBalanceBefore] = await Promise.all([
     pub.readContract({
       address: TOKENS.USDT.address,
@@ -207,6 +223,21 @@ export async function executeGuardedPayout(
     buyToken,
     usdtAmountDisplay: params.usdtAmount,
   });
+
+  // App-side contract allowlist check (before touching session key): swap target must be Textile LimitOrderReactor
+  if (firm.transactions.swap.to.toLowerCase() !== TEXTILE_LIMIT_ORDER_REACTOR.toLowerCase()) {
+    throw new Error(
+      `Policy guard: unsafe swap target ${firm.transactions.swap.to} (expected Textile LimitOrderReactor ${TEXTILE_LIMIT_ORDER_REACTOR}).`,
+    );
+  }
+  if (
+    firm.transactions.approval &&
+    firm.transactions.approval.to.toLowerCase() !== TOKENS.USDT.address.toLowerCase()
+  ) {
+    throw new Error(
+      `Policy guard: unsafe approval target ${firm.transactions.approval.to} (expected USD₮ ${TOKENS.USDT.address}).`,
+    );
+  }
 
   // 2. Check current USD₮ allowance to Textile spender
   const allowance = await pub.readContract({
@@ -377,8 +408,11 @@ export async function runPolicyBreachDemo(
   const disallowedTarget = "0x000000000000000000000000000000000000dEaD" as Address;
 
   let unexpectedlySucceeded = false;
+  let revertTxHash: string | undefined;
+  let blockedReason: string | undefined;
+
   try {
-    await client.execute({
+    const execResult = (await client.execute({
       session,
       calls: [
         {
@@ -388,31 +422,43 @@ export async function runPolicyBreachDemo(
         },
       ],
       chainId: CELO_CHAIN_ID,
-    });
-    unexpectedlySucceeded = true;
-  } catch (err) {
-    const reason = err instanceof Error ? err.message : String(err);
-    appendAudit({
-      action: "policy_breach_blocked",
-      status: "blocked",
-      summary: `Altana Session Key blocked unauthorized call to ${disallowedTarget}`,
-      details: { reason },
-    });
-    return {
-      blocked: true,
-      target: disallowedTarget,
-      message: `BLOCKED ON-CHAIN by Altana Session Policy: ${reason}`,
-    };
+    })) as { status?: string; transactionHash?: string } | undefined;
+
+    if (execResult?.status === "REVERTED") {
+      revertTxHash = execResult.transactionHash;
+      blockedReason = "On-chain transaction reverted (status: REVERTED)";
+    } else {
+      unexpectedlySucceeded = true;
+    }
+  } catch (err: unknown) {
+    const e = err as { message?: string; transactionHash?: string };
+    blockedReason = e?.message ?? String(err);
+    revertTxHash = e?.transactionHash;
   }
 
   if (unexpectedlySucceeded) {
     throw new Error("Unexpectedly succeeded — session guard should have blocked this call.");
   }
+
+  appendAudit({
+    action: "policy_breach_blocked",
+    status: "blocked",
+    summary: `Altana Session Key blocked unauthorized call to ${disallowedTarget}`,
+    txHash: revertTxHash,
+    details: { reason: blockedReason, revertTxHash: revertTxHash ?? null },
+  });
+  return {
+    blocked: true,
+    target: disallowedTarget,
+    txHash: revertTxHash ?? null,
+    message: `BLOCKED ON-CHAIN by Altana Session Policy: ${blockedReason}`,
+  };
 }
 
 export async function transferCorridorBalance(params: {
   corridor: string;
   recipient: string;
+  amount?: string;
   memo?: string;
 }) {
   if (!isAddress(params.recipient)) {
@@ -441,6 +487,16 @@ export async function transferCorridorBalance(params: {
     throw new Error(`No ${token.symbol} balance to transfer.`);
   }
 
+  const sendAmount = params.amount ? parseUnits(params.amount, decimals) : bal;
+  if (sendAmount <= 0n) {
+    throw new Error(`Invalid transfer amount: ${params.amount}`);
+  }
+  if (sendAmount > bal) {
+    throw new Error(
+      `Insufficient ${token.symbol} balance: has ${formatUnits(bal, decimals)}, requested ${params.amount}.`,
+    );
+  }
+
   const res = await client.execute({
     session,
     calls: [
@@ -449,7 +505,7 @@ export async function transferCorridorBalance(params: {
         data: encodeFunctionData({
           abi: erc20Abi,
           functionName: "transfer",
-          args: [recipient, bal],
+          args: [recipient, sendAmount],
         }),
         value: 0n,
       },
@@ -459,7 +515,7 @@ export async function transferCorridorBalance(params: {
   const txHash = res.transactionHash!;
   const txObj = await pub.getTransaction({ hash: txHash });
   const attributionCodes = await verifyTxAttribution(txObj.input);
-  const localSentDisplay = formatUnits(bal, decimals);
+  const localSentDisplay = formatUnits(sendAmount, decimals);
 
   appendAudit({
     action: "payout_executed",

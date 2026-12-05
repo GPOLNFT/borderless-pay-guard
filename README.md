@@ -6,9 +6,10 @@
 
 - **Named User:** *Atlas Studio* — a small digital product agency paying international contractors in Brazil (`wBRL`), Argentina (`wARS`), Mexico (`wMXN`), Colombia (`wCOP`), Nigeria (`cNGN`), and Indonesia (`IDRX`).
 - **Problem Solved:** Treasury owners want autonomous payouts without exposing their main wallet keys or risking unlimited drains. Traditional multisigs are slow; raw hot wallets have zero on-chain spend caps.
+- **Atlas Studio Walkthrough & Impact:** On Friday payroll, Atlas Studio's founder grants a `3.5 USD₮/week` Altana session key once (`0xa2a4...4c7f`), then triggers contractor payouts in **~10 seconds** at **<$0.01 Celo gas** per transfer and **$0 LLM API cost** — replacing ~15–20 minutes of manual DEX/bridge quoting, token approvals, and hot-key transfers per contractor. Both the `wBRL` (`0xa16f...e7f7`) and `wARS` (`0x3b61...e45c`) payouts executed under that single scoped key before the founder halted it in one transaction (`0x2cd2...85c7`).
 - **How BorderlessPay Guard Solves It:**
-  1. **Track 4 (Altana Smart Agentic Wallets):** The owner grants a time-bounded **Session Key** with a weekly/daily `USD₮` spend cap, per-corridor token caps, and a strict contract allowlist (`USD₮.approve`, Textile `LimitOrderReactor`, and approved local stablecoin `transfer` calls). Any out-of-policy call reverts on-chain, and one `revokeSession` transaction stops the agent immediately.
-  2. **Track 1 (Textile FX Stablecoin Corridors):** The agent fetches live RFQ v2 quotes on Celo mainnet (wallet-signed via EIP-712 `TakerControl` when keyless), executes the `USD₮` → local stablecoin swap inside the session key, verifies the on-chain balance delta, and transfers the local stablecoin directly to external contractor wallets (plus generates a Ripio off-ramp link where supported).
+  1. **Track 4 (Altana Smart Agentic Wallets):** The owner grants a time-bounded **Session Key** with a weekly/daily `USD₮` spend cap, per-corridor token caps, and a strict contract allowlist (`USD₮.approve`, Textile `LimitOrderReactor`, and approved local stablecoin `transfer` calls). App-side pre-checks plus on-chain Altana permissions ensure any out-of-policy call (e.g., `0x...dEaD`, unexpected swap target, or over-cap spend) is rejected/reverted, and one `revokeSession` transaction halts the agent immediately.
+  2. **Track 1 (Textile FX Stablecoin Corridors):** The agent fetches live RFQ v2 quotes on Celo mainnet (wallet-signed via EIP-712 `TakerControl` when keyless), verifies `swap.to == LimitOrderReactor`, executes the `USD₮` → local stablecoin swap inside the session key, verifies the on-chain balance delta (aborting if `<= 0`), records ERC-8021 attribution on **both** swap and transfer TXs, and transfers local stablecoins to external contractors (plus generates Ripio ramp links where supported).
   3. **Zero Runtime AI Credit Burn:** Deterministic policy & FX execution engine — requires no paid LLM API keys to run.
 
 ## Celo Mainnet Contracts & Standards
@@ -31,7 +32,11 @@
 | `TEXTILE_API` | Optional | `https://api.textilecredit.com/v2` | Textile FX RFQ v2 base URL |
 | `TEXTILE_API_KEY` | Optional | — | Optional partner Bearer key (omitted: uses EIP-712 `TakerControl` signature) |
 | `RECIPIENT_ALLOWLIST` | Optional | — | Comma-separated approved external contractor `0x...` addresses |
+| `HOST` | Optional | `127.0.0.1` | Bind host for web console (`localhost` by default for security) |
 | `PORT` | Optional | `3420` | Local web console HTTP port |
+| `ADMIN_TOKEN` | Optional | — | Optional Bearer/`x-admin-token` secret for mutating `POST /api/*` routes |
+
+See [.env.example](.env.example) for a copyable template (`npm run wallet:init` generates `.env` automatically).
 
 ## Quickstart & Reproducibility
 
@@ -55,6 +60,8 @@ npm run keystore:verify -- --address 0xc633A4acD4581B6d619f991d29Fb25f1e6d621Da
 # 7. Execute a guarded cross-border payout to an external contractor address (or batch multiple recipients)
 npm run payout -- --corridor wBRL --amount 1.5 --to 0xcef6fb52a38dad35f4b6ba4f9062a62cc16c1ebc --memo "Contractor Sprint #14"
 npm run payout:batch -- --corridor wBRL --items 0xcef6fb52a38dad35f4b6ba4f9062a62cc16c1ebc:1.2,0xSecondContractorAddress:1.5
+# Or transfer a specific local-stablecoin amount directly from corridor balance (--amount optional):
+npm run transfer -- --corridor wBRL --amount 5.0 --to 0xcef6fb52a38dad35f4b6ba4f9062a62cc16c1ebc
 
 # 8. Prove on-chain policy guard blocks unauthorized calls
 npm run demo:guard
@@ -62,9 +69,19 @@ npm run demo:guard
 # 9. One-click emergency revoke (invalidates session on Smart Account + KeyStore)
 npm run session:revoke
 
-# Or launch the interactive dashboard at http://localhost:3420
+# Or launch the interactive dashboard at http://127.0.0.1:3420
 npm run dev
 ```
+
+<details>
+<summary>Expected CLI Outputs (Quick Reference)</summary>
+
+- `npm run quote -- wBRL 2` → `{ "corridor": "wBRL", "sellAmountDisplay": "2", "buyAmountDisplay": "...", "status": "quoted" }`
+- `npm run keystore:verify -- --address 0xc633A4acD4581B6d619f991d29Fb25f1e6d621Da` → `{ "smartAccountCodePresent": true, "smartAccountKeys": [...], "keyStoreEntries": [...] }`
+- `npm run payout` → `{ "swapTxHash": "0x...", "swapAttributionCodes": ["altana", "borderless_pay_guard", "celo_6c45c5df7df6"], "txHash": "0x...", "attributionCodes": [...] }`
+- `npm run demo:guard` → `{ "blocked": true, "target": "0x000000000000000000000000000000000000dEaD", "message": "BLOCKED ON-CHAIN by Altana Session Policy: ..." }`
+
+</details>
 
 ## Live Celo Mainnet Proof (Hackathon Run)
 
