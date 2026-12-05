@@ -15,6 +15,7 @@
     "transfer": "tsx src/cli.ts transfer",
     "demo:guard": "tsx src/cli.ts demo:guard",
     "session:revoke": "tsx src/cli.ts session:revoke",
+    "keystore:verify": "tsx src/cli.ts keystore:verify",
     "test": "tsx --test tests/*.test.ts"
   },
   "dependencies": {

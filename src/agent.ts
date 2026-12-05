@@ -19,6 +19,7 @@ import {
 import {
   createAltanaClient,
   grantScopedSession,
+  inspectKeystoreSession,
   loadActiveSession,
   readAgentIdentityCount,
   revokeActiveSession,
@@ -474,4 +475,4 @@ export async function transferCorridorBalance(params: {
   return { txHash, corridor: token.symbol, localSentDisplay, recipient, attributionCodes };
 }
 
-export { grantScopedSession, previewCorridorQuote, revokeActiveSession };
+export { grantScopedSession, inspectKeystoreSession, previewCorridorQuote, revokeActiveSession };

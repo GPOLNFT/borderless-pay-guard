@@ -7,6 +7,7 @@ import {
   executeGuardedPayout,
   getFullStatus,
   grantScopedSession,
+  inspectKeystoreSession,
   previewCorridorQuote,
   revokeActiveSession,
   runPolicyBreachDemo,
@@ -125,6 +126,13 @@ async function main() {
       const res = await revokeActiveSession();
       console.log("Session revoked on Celo mainnet!");
       console.log("TX Hash:", res.transactionHash);
+      break;
+    }
+
+    case "keystore:verify": {
+      const address = getFlag(args, "address") as `0x${string}` | undefined;
+      const res = await inspectKeystoreSession(address);
+      console.log(JSON.stringify(res, null, 2));
       break;
     }
 

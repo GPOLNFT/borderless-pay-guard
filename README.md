@@ -16,7 +16,8 @@
 - **Network:** Celo Mainnet (`42220`)
 - **Attribution Tag (ERC-8021):** `celo_6c45c5df7df6` (attached automatically via `@altananetwork/sdk` `appCode` on every swap and transfer, and verified back via `parseAttribution`)
 - **Agent Identity (ERC-8004):** Registered automatically on first Altana admin action (`8004scan.io`)
-- **Altana KeyStore:** `0x83b30935f36d6ccf9B1ec3b5E47F2866b97cd27c`
+- **Altana Smart Wallet & KeyStore (`0x83b30935f36d6ccf9B1ec3b5E47F2866b97cd27c`):** `@altananetwork/sdk` (`client.createWallet`, `grantSession`, `execute`, `revokeSession`) automatically handles EIP-7702 account delegation, on-chain KeyStore key registration/validation, spend-cap + selector enforcement, and 1-tx revocation.
+- **Local State (`state/`, gitignored):** `state/agent-state.json` persists wallet metadata, active/revoked session policy metadata, and the local audit log; `state/session-secret.key` stores the scoped session private key used by `client.execute({ session })`.
 - **Textile LimitOrderReactor:** `0xa9AA0a64769cBed4d3B1Ceb4Df01CdE915C235b3`
 - **Supported Tokens:** `USD₮`, `wBRL`, `wARS`, `wMXN`, `wCOP`, `cNGN`, `IDRX`
 
@@ -45,17 +46,20 @@ npm run wallet:init
 # 4. Preview a live Textile FX quote (no wallet funds needed)
 npm run quote -- wBRL 2
 
-# 5. Grant an Altana Session Key (5 USD₮ weekly cap, 48h expiry)
-npm run session:grant -- --cap 5 --period week --hours 48
+# 5. Grant an Altana Session Key (3.5 USD₮ weekly cap, per-corridor caps, 48h expiry, KeyStore-registered)
+npm run session:grant -- --cap 3.5 --period week --hours 48
 
-# 6. Execute a guarded cross-border payout to an external recipient (or batch multiple recipients)
-npm run payout -- --corridor wBRL --amount 1.5 --to 0xRecipientAddress --memo "Contractor Sprint #14"
-npm run payout:batch -- --corridor wBRL --items 0xRecipientA:1.2,0xRecipientB:1.5
+# 6. Verify on-chain EIP-7702 Smart Account & KeyStore registration (read-only)
+npm run keystore:verify -- --address 0xc633A4acD4581B6d619f991d29Fb25f1e6d621Da
 
-# 7. Prove on-chain policy guard blocks unauthorized calls
+# 7. Execute a guarded cross-border payout to an external contractor address (or batch multiple recipients)
+npm run payout -- --corridor wBRL --amount 1.5 --to 0xcef6fb52a38dad35f4b6ba4f9062a62cc16c1ebc --memo "Contractor Sprint #14"
+npm run payout:batch -- --corridor wBRL --items 0xcef6fb52a38dad35f4b6ba4f9062a62cc16c1ebc:1.2,0xSecondContractorAddress:1.5
+
+# 8. Prove on-chain policy guard blocks unauthorized calls
 npm run demo:guard
 
-# 8. One-click emergency revoke
+# 9. One-click emergency revoke (invalidates session on Smart Account + KeyStore)
 npm run session:revoke
 
 # Or launch the interactive dashboard at http://localhost:3420
@@ -76,6 +80,10 @@ npm run dev
   - External Recipient Transfer (`2096.095419293859488206 wARS` -> `0xcef6fb52a38dad35f4b6ba4f9062a62cc16c1ebc`): `0x3b6199cf5c8b6811e9b79da57eaec9dbbb252e40217d7258f91e5b8eaa18e45c`
 - **Policy Breach Guard Demo:** Session key attempted an unauthorized call to `0x000000000000000000000000000000000000dEaD` and was blocked on-chain (`"This session key is not allowed to make this call"`).
 - **One-Click Session Revoke TX:** `0x2cd234a4865cb36d45a719c5c906e59b3f15923f729c3a9ce09affdf817a85c7`
+- **On-Chain KeyStore & EIP-7702 Verification (`npm run keystore:verify`):**
+  - `smartAccountCodePresent: true` on `0xc633A4acD4581B6d619f991d29Fb25f1e6d621Da` (`getKeys` lists `isSuperAdmin: true` root key)
+  - `KeyStore.getKeys` contains `0x253c1db28aee0e87d3a470e91fa119caad86b05267497a119a497d3256eec722` (`isValidKey: true`)
+  - Revoked session key (`keyId: 0x6dedfc673f3ea8a3b55e7d29bdc5c063f14ff07113deb766df159b22d37e1c42`): `accountHasKey: false`, `keyStoreIsValid: false`
 - **Altana SDK Product Review Issue:** [#188 on `altananetwork/altana-sdk`](https://github.com/altananetwork/altana-sdk/issues/188)
 
 ## Verification

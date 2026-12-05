@@ -4,10 +4,14 @@ import { generatePrivateKey } from "viem/accounts";
 import { parseUnits, type Address, type Hex } from "viem";
 import {
   CELO,
+  accountHasKey,
   createClient,
   deserializeSession,
   erc8004AgentCount,
   agentPageUrl,
+  getKeys,
+  keyHashForSessionOrKey,
+  keyIdForSessionOrKey,
   parseAttribution,
   serializeSession,
   signerFromPrivateKey,
@@ -24,6 +28,7 @@ import {
   TOKENS,
 } from "./config.js";
 import { appendAudit, readState, writeState } from "./store.js";
+import { getCeloPublicClient } from "./textile.js";
 import { requireAdminWallet } from "./wallet.js";
 
 const SESSION_KEY_PATH = resolve(process.cwd(), "state", "session-secret.key");
@@ -200,6 +205,11 @@ export async function revokeActiveSession() {
   if (!state.activeSession) {
     throw new Error("No session to revoke.");
   }
+  if (state.activeSession.revokedAt) {
+    throw new Error(
+      `Active session is already revoked (at ${state.activeSession.revokedAt}, tx=${state.activeSession.revokeTxHash ?? "unknown"}).`,
+    );
+  }
 
   let sessionOrKey: Session | Hex = state.activeSession.publicKey;
   try {
@@ -245,4 +255,128 @@ export async function readAgentIdentityCount(address: Address): Promise<number> 
   } catch {
     return 0;
   }
+}
+
+const KEYSTORE_VIEW_ABI = [
+  {
+    name: "getKeys",
+    type: "function",
+    stateMutability: "view",
+    inputs: [{ name: "user", type: "address" }],
+    outputs: [{ type: "bytes32[]" }],
+  },
+  {
+    name: "isValidKey",
+    type: "function",
+    stateMutability: "view",
+    inputs: [
+      { name: "user", type: "address" },
+      { name: "keyId", type: "bytes32" },
+    ],
+    outputs: [{ type: "bool" }],
+  },
+] as const;
+
+export async function inspectKeystoreSession(walletOverride?: Address) {
+  const state = readState();
+  const walletAddress =
+    walletOverride ?? state.walletAddress ?? requireAdminWallet().account.address;
+  const pub = getCeloPublicClient();
+
+  const code = await pub.getCode({ address: walletAddress });
+  const smartAccountCodePresent = Boolean(code && code !== "0x");
+
+  let smartAccountKeys: Array<{
+    keyHash: Hex;
+    keyType: number;
+    expiry: number;
+    expiryIso: string | null;
+    isSuperAdmin: boolean;
+    publicKey: Hex;
+  }> = [];
+
+  try {
+    const accountKeys = await getKeys(pub as unknown as Parameters<typeof getKeys>[0], walletAddress);
+    smartAccountKeys = accountKeys.keys.map((k, idx) => ({
+      keyHash: accountKeys.keyHashes[idx]!,
+      keyType: k.keyType,
+      expiry: k.expiry,
+      expiryIso: k.expiry > 0 ? new Date(k.expiry * 1000).toISOString() : null,
+      isSuperAdmin: k.isSuperAdmin,
+      publicKey: k.publicKey,
+    }));
+  } catch {
+    smartAccountKeys = [];
+  }
+
+  let keyStoreKeyIds: Hex[] = [];
+  try {
+    keyStoreKeyIds = (await pub.readContract({
+      address: CELO.keyStore,
+      abi: KEYSTORE_VIEW_ABI,
+      functionName: "getKeys",
+      args: [walletAddress],
+    })) as Hex[];
+  } catch {
+    keyStoreKeyIds = [];
+  }
+
+  const keyStoreEntries = await Promise.all(
+    keyStoreKeyIds.map(async (keyId) => {
+      const isValidKey = await pub.readContract({
+        address: CELO.keyStore,
+        abi: KEYSTORE_VIEW_ABI,
+        functionName: "isValidKey",
+        args: [walletAddress, keyId],
+      });
+      return { keyId, isValidKey: Boolean(isValidKey) };
+    }),
+  );
+
+  let localSession: Record<string, unknown> | null = null;
+  if (state.activeSession) {
+    let sessionOrKey: Session | Hex = state.activeSession.publicKey;
+    try {
+      sessionOrKey = loadActiveSession();
+    } catch {
+      // Public key fallback works even if secret file is absent
+    }
+    const keyHash = keyHashForSessionOrKey(sessionOrKey);
+    const keyId = keyIdForSessionOrKey(sessionOrKey);
+    const [onAccount, onKeyStore] = await Promise.all([
+      accountHasKey(pub as unknown as Parameters<typeof accountHasKey>[0], walletAddress, keyHash),
+      pub.readContract({
+        address: CELO.keyStore,
+        abi: KEYSTORE_VIEW_ABI,
+        functionName: "isValidKey",
+        args: [walletAddress, keyId],
+      }),
+    ]);
+
+    localSession = {
+      keyId,
+      keyHash,
+      publicKey: state.activeSession.publicKey,
+      accountHasKey: onAccount,
+      keyStoreIsValid: Boolean(onKeyStore),
+      spendCapUsdt: state.activeSession.spendCapUsdt,
+      period: state.activeSession.period,
+      expiresAt: state.activeSession.expiresAt,
+      expiresAtIso: new Date(state.activeSession.expiresAt * 1000).toISOString(),
+      allowlistedTargets: state.activeSession.allowlistedTargets,
+      grantTxHash: state.activeSession.grantTxHash,
+      revokedAt: state.activeSession.revokedAt ?? null,
+      revokeTxHash: state.activeSession.revokeTxHash ?? null,
+    };
+  }
+
+  return {
+    chainId: CELO_CHAIN_ID,
+    walletAddress,
+    keyStoreAddress: CELO.keyStore,
+    smartAccountCodePresent,
+    smartAccountKeys,
+    keyStoreEntries,
+    localSession,
+  };
 }
