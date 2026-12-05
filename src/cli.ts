@@ -3,6 +3,7 @@ loadEnv();
 
 import { resolveCorridorToken } from "./config.js";
 import {
+  executeBatchPayout,
   executeGuardedPayout,
   getFullStatus,
   grantScopedSession,
@@ -80,6 +81,26 @@ async function main() {
         recipient: to,
         memo,
       });
+      console.log(JSON.stringify(res, null, 2));
+      break;
+    }
+
+    case "payout:batch": {
+      const corridor = getFlag(args, "corridor", "wBRL")!;
+      const itemsRaw = getFlag(args, "items");
+      if (!itemsRaw) {
+        throw new Error("Missing --items 0xAddr1:1.2,0xAddr2:1.5");
+      }
+      const items = itemsRaw.split(",").map((entry, idx) => {
+        const [to, amt] = entry.trim().split(":");
+        return {
+          corridor,
+          recipient: to,
+          usdtAmount: amt ?? "1.2",
+          memo: `Atlas Studio Batch Payout #${idx + 1}`,
+        };
+      });
+      const res = await executeBatchPayout(items);
       console.log(JSON.stringify(res, null, 2));
       break;
     }

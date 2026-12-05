@@ -127,27 +127,55 @@ export async function getFullStatus() {
   };
 }
 
-export async function executeGuardedPayout(params: {
-  corridor: string;
-  usdtAmount: string;
-  recipient: string;
-  memo?: string;
-}) {
-  if (!isAddress(params.recipient)) {
-    throw new Error(`Invalid recipient EVM address: "${params.recipient}"`);
-  }
-  const recipient = params.recipient as Address;
-  const { account } = requireAdminWallet();
-  if (recipient.toLowerCase() === account.address.toLowerCase()) {
+export interface GuardedPayoutDeps {
+  loadSession?: typeof loadActiveSession;
+  createClient?: typeof createAltanaClient;
+  getPublicClient?: typeof getCeloPublicClient;
+  requestQuote?: typeof requestFirmQuote;
+  reportSwap?: typeof reportSwapToTextile;
+  verifyAttribution?: typeof verifyTxAttribution;
+  getAdmin?: typeof requireAdminWallet;
+}
+
+function assertAllowedRecipient(recipient: Address, selfAddress: Address): void {
+  if (recipient.toLowerCase() === selfAddress.toLowerCase()) {
     throw new Error(
       "Policy guard: recipient cannot be the team/agent wallet itself (hackathon rules require an external recipient).",
     );
   }
+  const rawAllowlist = process.env.RECIPIENT_ALLOWLIST?.trim();
+  if (rawAllowlist) {
+    const allowed = rawAllowlist
+      .split(",")
+      .map((s) => s.trim().toLowerCase())
+      .filter(Boolean);
+    if (allowed.length > 0 && !allowed.includes(recipient.toLowerCase())) {
+      throw new Error(`Policy guard: recipient ${recipient} is not in RECIPIENT_ALLOWLIST.`);
+    }
+  }
+}
+
+export async function executeGuardedPayout(
+  params: {
+    corridor: string;
+    usdtAmount: string;
+    recipient: string;
+    memo?: string;
+  },
+  deps: GuardedPayoutDeps = {},
+) {
+  if (!isAddress(params.recipient)) {
+    throw new Error(`Invalid recipient EVM address: "${params.recipient}"`);
+  }
+  const recipient = params.recipient as Address;
+  const { account } = (deps.getAdmin ?? requireAdminWallet)();
+  assertAllowedRecipient(recipient, account.address);
 
   const buyToken = resolveCorridorToken(params.corridor);
-  const session = loadActiveSession();
-  const client = createAltanaClient();
-  const pub = getCeloPublicClient();
+  const session = (deps.loadSession ?? loadActiveSession)();
+  const client = (deps.createClient ?? createAltanaClient)();
+  const pub = (deps.getPublicClient ?? getCeloPublicClient)();
+  const verifyAttr = deps.verifyAttribution ?? verifyTxAttribution;
 
   const buyDecimals = await getTokenDecimals(buyToken.address, buyToken.decimals);
   const usdtNeeded = parseUnits(params.usdtAmount, TOKENS.USDT.decimals);
@@ -173,7 +201,7 @@ export async function executeGuardedPayout(params: {
   }
 
   // 1. Request firm quote from Textile FX RFQ v2
-  const firm = await requestFirmQuote({
+  const firm = await (deps.requestQuote ?? requestFirmQuote)({
     account,
     buyToken,
     usdtAmountDisplay: params.usdtAmount,
@@ -219,7 +247,7 @@ export async function executeGuardedPayout(params: {
     value: BigInt(firm.transactions.swap.value ?? 0),
   });
 
-  // 3. Execute approval + Textile FX swap inside Altana Session Key (auto-tagged ERC-8021!)
+  // 3. Execute approval + Textile FX swap inside Altana Session Key (auto-tagged ERC-8021)
   let swapRes;
   try {
     swapRes = await client.execute({
@@ -238,14 +266,17 @@ export async function executeGuardedPayout(params: {
     throw new Error(`Swap execution did not confirm (status: ${swapRes.status})`);
   }
 
+  const swapTxObj = await pub.getTransaction({ hash: swapRes.transactionHash });
+  const swapAttributionCodes = await verifyAttr(swapTxObj.input);
+
   // Report swap hash to Textile FX
-  const textileReport = await reportSwapToTextile({
+  const textileReport = await (deps.reportSwap ?? reportSwapToTextile)({
     rfqId: firm.rfqId,
     claimToken: firm.claimToken,
     txHash: swapRes.transactionHash,
   });
 
-  // 4. Measure exact received local stablecoin delta and transfer to external recipient
+  // 4. Measure exact received local stablecoin delta (fail if <= 0n; never transfer unverified amounts)
   const buyBalanceAfter = await pub.readContract({
     address: buyToken.address,
     abi: erc20Abi,
@@ -254,7 +285,12 @@ export async function executeGuardedPayout(params: {
   });
 
   const delta = buyBalanceAfter - buyBalanceBefore;
-  const amountToSend = delta > 0n ? delta : BigInt(firm.quote.buyAmount);
+  if (delta <= 0n) {
+    throw new Error(
+      `Swap ${swapRes.transactionHash} confirmed, but received ${buyToken.symbol} balance delta was ${delta.toString()}; aborting external transfer.`,
+    );
+  }
+  const amountToSend = delta;
 
   let transferRes;
   try {
@@ -282,7 +318,7 @@ export async function executeGuardedPayout(params: {
 
   const finalTxHash = transferRes.transactionHash ?? swapRes.transactionHash;
   const txObj = await pub.getTransaction({ hash: finalTxHash });
-  const attributionCodes = await verifyTxAttribution(txObj.input);
+  const attributionCodes = await verifyAttr(txObj.input);
   const localSentDisplay = formatUnits(amountToSend, buyDecimals);
   const rampUrl = buildRipioRampUrl(buyToken, recipient, localSentDisplay);
 
@@ -298,6 +334,7 @@ export async function executeGuardedPayout(params: {
     attributionCodes,
     details: {
       swapTxHash: swapRes.transactionHash,
+      swapAttributionCodes,
       transferTxHash: transferRes.transactionHash,
       textileStatus: textileReport.status,
       ripioRampUrl: rampUrl,
@@ -306,6 +343,7 @@ export async function executeGuardedPayout(params: {
 
   return {
     swapTxHash: swapRes.transactionHash,
+    swapAttributionCodes,
     txHash: finalTxHash,
     corridor: buyToken.symbol,
     usdtSpent: params.usdtAmount,
@@ -317,13 +355,27 @@ export async function executeGuardedPayout(params: {
   };
 }
 
-export async function runPolicyBreachDemo() {
-  const session = loadActiveSession();
-  const client = createAltanaClient();
+export async function executeBatchPayout(
+  items: { corridor: string; usdtAmount: string; recipient: string; memo?: string }[],
+  deps: GuardedPayoutDeps = {},
+) {
+  const results = [];
+  for (const item of items) {
+    results.push(await executeGuardedPayout(item, deps));
+  }
+  return results;
+}
+
+export async function runPolicyBreachDemo(
+  deps: { loadSession?: typeof loadActiveSession; createClient?: typeof createAltanaClient } = {},
+) {
+  const session = (deps.loadSession ?? loadActiveSession)();
+  const client = (deps.createClient ?? createAltanaClient)();
 
   // Attempt a call to an UNLISTED contract (0x000...dead) with value — must be blocked by Altana session allowlist!
   const disallowedTarget = "0x000000000000000000000000000000000000dEaD" as Address;
 
+  let unexpectedlySucceeded = false;
   try {
     await client.execute({
       session,
@@ -336,7 +388,7 @@ export async function runPolicyBreachDemo() {
       ],
       chainId: CELO_CHAIN_ID,
     });
-    throw new Error("Unexpectedly succeeded — session guard should have blocked this call.");
+    unexpectedlySucceeded = true;
   } catch (err) {
     const reason = err instanceof Error ? err.message : String(err);
     appendAudit({
@@ -350,6 +402,10 @@ export async function runPolicyBreachDemo() {
       target: disallowedTarget,
       message: `BLOCKED ON-CHAIN by Altana Session Policy: ${reason}`,
     };
+  }
+
+  if (unexpectedlySucceeded) {
+    throw new Error("Unexpectedly succeeded — session guard should have blocked this call.");
   }
 }
 

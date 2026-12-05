@@ -11,14 +11,15 @@
     "quote": "tsx src/cli.ts quote",
     "session:grant": "tsx src/cli.ts session:grant",
     "payout": "tsx src/cli.ts payout",
+    "payout:batch": "tsx src/cli.ts payout:batch",
     "transfer": "tsx src/cli.ts transfer",
     "demo:guard": "tsx src/cli.ts demo:guard",
     "session:revoke": "tsx src/cli.ts session:revoke",
     "test": "tsx --test tests/*.test.ts"
   },
   "dependencies": {
-    "@altananetwork/sdk": "latest",
-    "@celo/attribution-tags": "latest",
+    "@altananetwork/sdk": "^1.2.0",
+    "@celo/attribution-tags": "^0.7.0",
     "viem": "^2.23.0"
   },
   "devDependencies": {
